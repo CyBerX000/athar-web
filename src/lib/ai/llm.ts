@@ -94,12 +94,16 @@ export function aiConfigured() {
 /** يسأل أول مزود متاح ويعيد JSON. يرمي خطأ "ai-unavailable" إذا فشل الجميع */
 export async function askJSON<T>(o: AskOpts): Promise<AskResult<T>> {
   const errors: string[] = [];
+  // ميزانية وقت كلية حتى لا تتجاوز مدة الدالة في Vercel (60 ثانية)
+  const deadline = Date.now() + (o.timeoutMs ? o.timeoutMs + 2000 : 52000);
   for (const name of order(!!o.files?.length).filter((n) => !o.only || n === o.only)) {
     const { run, models } = RUNNERS[name];
     for (const model of models) {
       if (deadModels.has(`${name}:${model}`)) continue;
+      const left = deadline - Date.now();
+      if (left < 6000) { errors.push(`${name}/${model}: skipped, no time left`); continue; }
       try {
-        const raw = await run(model, o);
+        const raw = await run(model, { ...o, timeoutMs: Math.min(o.timeoutMs || 50000, left) });
         return { json: parseJSON<T>(raw), provider: name, model };
       } catch (e) {
         const pe = e as ProviderError;
