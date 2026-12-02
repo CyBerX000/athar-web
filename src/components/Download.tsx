@@ -12,12 +12,6 @@ const fname = (p: Pkg, k: Kind, l: Lang) => {
   return l === "ar" ? `${k === "cv" ? "سيرة" : "رسالة"}-${n}-عربي` : `${k === "cv" ? "CV" : "Cover-Letter"}-${n}-EN`;
 };
 
-/** Word في المرحلة الأولى: مستند HTML يفتحه Word مباشرة (.doc). المرحلة 3: ملف docx حقيقي */
-function wordBlob(html: string, lang: Lang) {
-  const doc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:'IBM Plex Sans Arabic',Arial,sans-serif;color:#0A1A33;font-size:11pt;line-height:1.6;direction:${lang === "ar" ? "rtl" : "ltr"}}h4{font-size:12pt;margin:12pt 0 4pt;border-bottom:1px solid #ddd5c2}ul{margin:2pt 0}</style></head><body>${html}</body></html>`;
-  return new Blob(["﻿", doc], { type: "application/msword" });
-}
-
 export default function Download({ pkg, onClose, onDone, goProfile }: { pkg: Pkg; onClose: () => void; onDone: () => void; goProfile: () => void }) {
   const hasLetter = !!pkg.job_ad;
   const [files, setFiles] = useState<Record<Kind, boolean>>({ cv: true, letter: hasLetter });
@@ -25,6 +19,8 @@ export default function Download({ pkg, onClose, onDone, goProfile }: { pkg: Pkg
   const [fmt, setFmt] = useState<"pdf" | "word">("pdf");
   const [done, setDone] = useState(false);
   const [printSet, setPrintSet] = useState<[Kind, Lang][]>([]);
+  const [busy, setBusy] = useState(false);
+  const [fail, setFail] = useState("");
   const inst = useInstall();
   const [iosHelp, setIosHelp] = useState(false);
   const firstTime = !pkg.downloaded;
@@ -33,24 +29,57 @@ export default function Download({ pkg, onClose, onDone, goProfile }: { pkg: Pkg
   const err = !files.cv && !files.letter ? "اختر ملفاً واحداً على الأقل." : !langs.ar && !langs.en ? "اختر لغة واحدة على الأقل." : "";
   const countLabel = ["لا ملفات محددة", "ملف واحد", "ملفان", "3 ملفات", "4 ملفات"][sel.length];
 
-  function run() {
-    if (err) return;
-    if (fmt === "word") {
-      sel.forEach(([k, l], i) => {
-        const el = document.getElementById(`dl-${k}-${l}`);
-        if (!el) return;
-        const url = URL.createObjectURL(wordBlob(el.innerHTML, l));
-        setTimeout(() => { const a = document.createElement("a"); a.href = url; a.download = `${fname(pkg, k, l)}.doc`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000); }, i * 350);
-      });
-    } else {
-      flushSync(() => setPrintSet(sel));
-      const t = document.title;
-      document.title = sel.length === 1 ? fname(pkg, sel[0][0], sel[0][1]) : `أثر-${fname(pkg, "cv", sel[0][1])}`;
-      window.print();
-      document.title = t;
-    }
-    setDone(true);
-    onDone();
+  /** يحفظ الملف على الجهاز */
+  function save(blob: Blob, name: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  /** PDF حقيقي من الخادم بنفس شكل الملف في الموقع */
+  async function pdfOf(k: Kind, l: Lang): Promise<Blob> {
+    const el = document.getElementById(`dl-${k}-${l}`);
+    if (!el) throw new Error("no-el");
+    const r = await fetch("/api/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ html: el.innerHTML, lang: l, accent: pkg.accent }) });
+    if (!r.ok) throw new Error("pdf-" + r.status);
+    return r.blob();
+  }
+  async function wordOf(k: Kind, l: Lang): Promise<Blob> {
+    const { cvDocx, letterDocx, docxBlob } = await import("@/lib/docx-export");
+    return docxBlob(k === "cv" ? cvDocx(pkg.cv, pkg.docs, l, pkg.template, pkg.accent) : letterDocx(pkg.cv, pkg.docs, l, pkg.template, pkg.accent, pkg.job_ad));
+  }
+
+  /** احتياط: نافذة الطباعة إذا تعذّر تحويل PDF على الخادم */
+  function printFallback() {
+    flushSync(() => setPrintSet(sel));
+    const t = document.title;
+    document.title = sel.length === 1 ? fname(pkg, sel[0][0], sel[0][1]) : `أثر-${fname(pkg, "cv", sel[0][1])}`;
+    window.print();
+    document.title = t;
+  }
+
+  async function run() {
+    if (err || busy) return;
+    setBusy(true); setFail("");
+    const ext = fmt === "pdf" ? "pdf" : "docx";
+    try {
+      const files = await Promise.all(sel.map(async ([k, l]) => ({ name: `${fname(pkg, k, l)}.${ext}`, blob: await (fmt === "pdf" ? pdfOf(k, l) : wordOf(k, l)) })));
+      if (files.length === 1) save(files[0].blob, files[0].name);
+      else {
+        const JSZip = (await import("jszip")).default;
+        const zip = new JSZip();
+        files.forEach((f) => zip.file(f.name, f.blob));
+        const who = (pkg.cv.personal.name.ar || pkg.cv.personal.name.en || "ملفاتي").trim().replace(/\s+/g, "-");
+        save(await zip.generateAsync({ type: "blob" }), `أثر-${who}.zip`);
+      }
+      setDone(true);
+      onDone();
+    } catch (e) {
+      console.error(e);
+      if (fmt === "pdf") { setFail("print"); printFallback(); setDone(true); onDone(); }
+      else setFail("تعذّر تجهيز الملف. أعد المحاولة.");
+    } finally { setBusy(false); }
   }
 
   const Opt = ({ on, toggle, label, hint, disabled, radio }: { on: boolean; toggle: () => void; label: string; hint: string; disabled?: boolean; radio?: boolean }) => (
@@ -84,20 +113,22 @@ export default function Download({ pkg, onClose, onDone, goProfile }: { pkg: Pkg
               <fieldset role="radiogroup" style={{ border: 0, padding: 0, margin: 0 }}><legend className="lb" style={{ marginBottom: 8 }}>الصيغة</legend>
                 <div className="g2" style={{ gap: 8 }}>
                   <Opt radio on={fmt === "pdf"} toggle={() => setFmt("pdf")} label="PDF" hint="الأنسب للتقديم والإرسال" />
-                  <Opt radio on={fmt === "word"} toggle={() => setFmt("word")} label="Word" hint="إن أردت التعديل عليه بنفسك" />
+                  <Opt radio on={fmt === "word"} toggle={() => setFmt("word")} label="Word" hint="ملف .docx تعدّله في Word" />
                 </div>
               </fieldset>
               <div className="mut" style={{ fontSize: 13.5, lineHeight: 1.8 }}>
                 {err ? <span role="alert" style={{ color: "#E5867A" }}>{err}</span> : <>سيُحمَّل {countLabel}: {sel.map(([k, l]) => fname(pkg, k, l)).join("، ")}</>}
-                {fmt === "pdf" && !err && <div>يفتح المتصفح نافذة الطباعة: اختر «حفظ كـ PDF».</div>}
+                {!err && sel.length > 1 && <div>تنزل الملفات معاً في ملف مضغوط واحد (zip).</div>}
+                {fail && fail !== "print" && <div role="alert" style={{ color: "#E5867A" }}>{fail}</div>}
               </div>
-              <button className="bt b1" onClick={run} disabled={!!err} style={{ width: "100%" }}>{sel.length > 1 ? `تحميل ${countLabel}` : "تحميل"}</button>
+              <button className="bt b1" onClick={run} disabled={!!err || busy} style={{ width: "100%" }}>{busy ? "نجهّز ملفاتك…" : sel.length > 1 ? `تحميل ${countLabel}` : "تحميل"}</button>
             </>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 16, alignItems: "center", textAlign: "center" }}>
               <span style={{ width: 72, height: 72, borderRadius: "50%", display: "grid", placeItems: "center", background: "rgba(201,162,75,.18)", color: "#C9A24B", animation: "pop .5s both" }}><Icon name="check" size={34} stroke={2.4} /></span>
               <h2 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>تم تحميل ملفاتك</h2>
               <p className="mut" style={{ margin: 0, lineHeight: 1.8 }}>{sel.length === 1 ? `نزل ملفك بصيغة ${fmt === "pdf" ? "PDF" : "Word"}،` : `نزلت ملفاتك بصيغة ${fmt === "pdf" ? "PDF" : "Word"}،`} وتبقى محفوظة في ملفك على أثر لتعود إليها متى شئت.</p>
+              {fail === "print" && <p role="status" style={{ margin: 0, fontSize: 14, color: "#D8BD97" }}>تعذّر تجهيز PDF الآن، ففتحنا نافذة الطباعة: اختر «حفظ كـ PDF».</p>}
               {firstTime && inst.available && (
                 <div className="vel" style={{ width: "100%", padding: 18, borderRadius: 22, display: "flex", alignItems: "center", gap: 14, textAlign: "start", animation: "up .4s .2s both" }}>
                   <span style={{ width: 52, height: 52, borderRadius: 14, background: "#0A1A33", display: "grid", placeItems: "center", color: "#F7F3E9", flex: "none" }}><Mark size={34} /></span>
