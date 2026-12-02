@@ -20,6 +20,8 @@ const eslintConfig = [
       "next-env.d.ts",
     ],
   },
+  // صور الملف الشخصي روابط موقّعة مؤقتة أو صور داخل المتصفح، فلا تمر عبر محسّن الصور
+  { rules: { "@next/next/no-img-element": "off" } },
 ];
 
 export default eslintConfig;

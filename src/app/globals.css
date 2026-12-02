@@ -126,6 +126,7 @@ textarea.fd { resize: vertical; }
 .seg > button[aria-selected="true"], .seg > button[aria-checked="true"] { background: var(--on); color: var(--onf); box-shadow: 0 8px 18px -10px rgba(0, 0, 0, 0.6); }
 
 .chip { font-size: 12.5px; font-weight: 600; padding: 4px 12px; border-radius: 99px; background: var(--seg); color: var(--mut); white-space: nowrap; }
+.chip.wrap { white-space: normal; max-width: 100%; overflow-wrap: anywhere; text-align: start; line-height: 1.5; }
 .chip.ok { background: rgba(79, 179, 246, 0.16); color: #4fb3f6; }
 .chip.warn { background: #d8bd97; color: #0a1a33; }
 .chip.gold { background: #c9a24b; color: #0a1a33; }
@@ -150,8 +151,8 @@ textarea.fd { resize: vertical; }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 60; background: var(--on); color: var(--onf); padding: 14px 20px; border-radius: 16px; font-size: 14px; font-weight: 600; box-shadow: 0 20px 40px -16px rgba(0, 0, 0, 0.6); max-width: 90%; animation: pin 0.3s both; }
 
 /* ورقة السيرة */
-.paper { background: #f7f3e9; color: #0a1a33; border-radius: 6px; box-shadow: 0 30px 60px -28px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.12); padding: 48px 52px; font-size: 13.5px; line-height: 1.85; max-width: 720px; margin: 0 auto; }
-.paper h4 { font-size: 13.5px; margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid #ddd5c2; }
+.paper { --pv: 48px; --ph: 52px; background: #f7f3e9; color: #0a1a33; border-radius: 6px; box-shadow: 0 30px 60px -28px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.12); padding: var(--pv) var(--ph); transition: background .32s cubic-bezier(.2,.8,.2,1); -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 13.5px; line-height: 1.85; max-width: 720px; margin: 0 auto; }
+.paper h4 { font-size: 13.5px; font-weight: 700; margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid #ddd5c2; }
 .hl { animation: glow 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; border-radius: 4px; }
 
 /* الحركة */
@@ -176,7 +177,7 @@ textarea.fd { resize: vertical; }
   .tabbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 2px 8px calc(10px + env(safe-area-inset-bottom)); }
   .overlay { align-items: flex-end; padding: 0; }
   .modal { width: 100%; border-radius: 28px 28px 0 0; max-height: 94%; padding: 18px 20px 28px; }
-  .paper { padding: 24px 20px; font-size: 12px; }
+  .paper { --pv: 24px; --ph: 20px; font-size: 12px; }
   .vc.cd, .vel.cd { padding: 20px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -198,13 +199,14 @@ textarea.fd { resize: vertical; }
 
 /* إضافات التخطيط */
 nav.dsk, ol.dsk { display: flex; align-items: center; }
-.mob-cta { position: fixed; inset-inline: 0; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 29; gap: 10px; padding: 10px 16px; background: var(--bar); border-top: 1px solid var(--line); backdrop-filter: blur(10px); }
+.mob-cta { position: fixed; inset-inline: 0; bottom: var(--tabh, 72px); z-index: 29; transform: translateY(calc(100% + var(--tabh, 72px))); opacity: 0; pointer-events: none; transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .24s; gap: 10px; padding: 10px 16px; background: var(--bar); border-top: 1px solid var(--line); backdrop-filter: blur(10px); }
 @media (max-width: 680px) {
   .tabbar { position: fixed; inset-inline: 0; bottom: 0; z-index: 30; background: var(--bar); border-top: 1px solid var(--line); backdrop-filter: blur(12px); }
   .hero { grid-template-columns: minmax(0, 1fr) !important; padding: 36px 16px 56px !important; gap: 32px !important; }
   .hero h1 { font-size: 32px !important; }
   .has-tabs { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
-  .has-tabs.has-cta { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .has-tabs.has-cta { padding-bottom: calc(var(--tabh, 72px) + 90px); }
+  .mob-cta.show { transform: none; opacity: 1; pointer-events: auto; }
   .stack { grid-template-columns: minmax(0, 1fr) !important; }
   .actbar { bottom: 0; }
 }
@@ -212,12 +214,51 @@ nav.dsk, ol.dsk { display: flex; align-items: center; }
   body * { visibility: hidden; }
   .print-area, .print-area * { visibility: visible; }
   .print-area { position: absolute; inset: 0; }
-  .print-area .paper { box-shadow: none; border-radius: 0; max-width: none; padding: 0; background: #fff; }
+  .print-area .paper { --pv: 16mm; --ph: 18mm; box-shadow: none; border-radius: 0; max-width: none; min-height: 297mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   .print-break { break-after: page; }
-  @page { size: A4; margin: 16mm; }
+  @page { size: A4; margin: 0; }
 }
 .print-area { display: none; }
 @media print { .print-area { display: block; } }
 .bubble { max-width: 85%; padding: 10px 14px; border-radius: 16px; font-size: 14.5px; line-height: 1.7; }
 .bubble.ai { background: var(--seg); align-self: flex-end; border-end-end-radius: 6px; }
 .bubble.me { background: var(--me); color: var(--fg); align-self: flex-start; border-end-start-radius: 6px; }
+
+/* بطاقة الإعلان: على الجوال ينزل الوسم والزر لسطر ثانٍ */
+.adhead { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.adhead .adtitle { flex: 1 1 0; min-width: 0; }
+.adhead .adact { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 680px) {
+  .adhead .adtitle { flex-basis: calc(100% - 60px); }
+  .adhead .adact { width: 100%; justify-content: space-between; }
+  .adhead .adact .bt { flex: 1; }
+}
+
+/* بطاقة الملف المحفوظ: البيانات من اليمين، والصورة المصغّرة على اليسار */
+.pkcard { padding: 22px; display: flex; gap: 20px; position: relative; align-items: stretch; }
+.pkmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.pktitle { margin: 0; font-size: 17px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkthumb { position: relative; align-self: center; flex: none; padding: 6px 10px 6px 0; }
+.pkthumb .pkback { position: absolute; inset: 14px 18px 0 -6px; background: #E9E3D3; border-radius: 8px; transform: rotate(-6deg); box-shadow: 0 10px 20px -12px rgba(0,0,0,.6); }
+.pkthumb .thumbw { position: relative; display: block; }
+@media (max-width: 680px) {
+  .pkcard { padding: 16px !important; gap: 12px; }
+  .pkthumb { padding: 4px 6px 4px 0; }
+  .pktitle { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 16px; line-height: 1.5; }
+}
+
+/* شريط الحساب التجريبي */
+.demobar { position: sticky; top: 0; z-index: 60; height: 48px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 8px 16px; font-size: 13.5px; background: #C9A24B; color: #0A1A33; }
+.demobar[data-low] { background: #D8BD97; animation: glow 1.6s infinite; }
+.demobar .dot { width: 8px; height: 8px; border-radius: 50%; background: #0A1A33; animation: fade 1.2s infinite alternate; }
+.demobar button { font: inherit; font-weight: 600; border: 0; border-radius: 99px; padding: 6px 14px; background: #0A1A33; color: #F7F3E9; cursor: pointer; min-height: 32px; }
+.demobar ~ .top, .demobar ~ main .top { top: 48px; }
+@media (max-width: 680px) { .demobar .dsk-i { display: none; } }
+
+/* صورة الملف الشخصي */
+.avbtn { position: relative; width: 68px; height: 68px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; background: rgba(255,255,255,.14); color: inherit; font: inherit; font-size: 26px; font-weight: 600; display: grid; place-items: center; box-shadow: 0 0 0 2px rgba(201,162,75,.55); }
+.avbtn img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.avbtn .avcam { position: absolute; inset-inline-start: -2px; bottom: -2px; width: 26px; height: 26px; border-radius: 50%; background: #C9A24B; color: #0A1A33; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.avbtn .avbusy { position: absolute; inset: 0; border-radius: 50%; border: 3px solid transparent; border-top-color: #C9A24B; animation: spin .8s linear infinite; }
+.avbtn:focus-visible { outline: 2px solid #4FB3F6; outline-offset: 3px; }
+@keyframes spin { to { transform: rotate(360deg); } }

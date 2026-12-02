@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FlowTop, Icon, Toast } from "./ui";
+import SkillInput from "./SkillInput";
 import { debouncer, getPkg, saveProfileCv, updatePkg, upload } from "@/lib/db";
 import { bi, counts, newCertificate, newEducation, newExperience, newProject } from "@/lib/cv";
 import { SECTIONS, type Bi, type CvData, type JobAd, type Lang, type Pkg, type Review as Rv, type SectionId } from "@/lib/types";
@@ -20,7 +21,6 @@ export default function Review({ id }: { id: string }) {
   const [missing, setMissing] = useState(false);
   const [view, setView] = useState<"src" | "tr">("src");
   const [editing, setEditing] = useState<Partial<Record<SectionId | "ad", boolean>>>({});
-  const [skill, setSkill] = useState("");
   const [flash, setFlash] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
@@ -151,7 +151,7 @@ export default function Review({ id }: { id: string }) {
         <>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             {cv.skills.map((k, i) => (
-              <span key={i} className="chip" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, padding: "6px 8px 6px 14px", color: "var(--fg)" }}>
+              <span key={i} className="chip wrap" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, padding: "6px 8px 6px 14px", color: "var(--fg)" }}>
                 {k[src] || k[tr]}
                 {ed && <button type="button" aria-label="حذف" onClick={() => setCv((x) => ({ ...x, skills: x.skills.filter((_, j) => j !== i) }))} style={{ background: "none", border: 0, color: "var(--mut)", cursor: "pointer", width: 24, height: 24, display: "grid", placeItems: "center" }}><Icon name="x" size={14} /></button>}
               </span>
@@ -159,10 +159,7 @@ export default function Review({ id }: { id: string }) {
             {cv.skills.length === 0 && <span className="mut">لا توجد مهارات بعد.</span>}
           </div>
           {ed && (
-            <form onSubmit={(e) => { e.preventDefault(); const v = skill.trim(); if (v) { setCv((x) => ({ ...x, skills: [...x.skills, { ...bi(), [src]: v }] })); setSkill(""); } }} style={{ display: "flex", gap: 10 }}>
-              <input className="fd" style={{ flex: 1 }} value={skill} onChange={(e) => setSkill(e.target.value)} placeholder="مهارة جديدة" aria-label="مهارة جديدة" />
-              <button className="bt b1 sg" type="submit">إضافة</button>
-            </form>
+            <SkillInput existing={cv.skills.map((x) => x[src] || x[tr])} onAdd={(list) => setCv((x) => ({ ...x, skills: [...x.skills, ...list.map((k) => ({ ...bi(), [src]: k }))] }))} />
           )}
           {sugg.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

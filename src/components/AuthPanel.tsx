@@ -3,8 +3,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Icon, Mark } from "./ui";
+import * as demo from "@/lib/demo";
 
-export type View = "login" | "signup" | "verify" | "forgot" | "otp" | "newpass" | "done";
+export type View = "login" | "signup" | "verify" | "forgot" | "otp" | "newpass" | "done" | "demo";
 
 const NEXT_LABEL: Record<string, string> = {
   "/start/ad": "تجهيز ملفك من الإعلان",
@@ -83,9 +84,16 @@ export default function AuthPanel({ next = "/profile", initial = "login", onClos
     setSent(true);
   });
 
+  const demoLogin = () => run(async () => {
+    const r = await fetch("/api/demo/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user: email, pass }) });
+    if (!r.ok) { setErr("اسم المستخدم أو كلمة المرور غير صحيحة."); return; }
+    demo.seed();
+    location.href = next.startsWith("/start") ? next : "/profile";
+  });
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    ({ login, signup, verify: () => setView("login"), forgot, otp: () => setView("login"), newpass: newPass, done: go } as Record<View, () => void>)[view]();
+    ({ login, signup, verify: () => setView("login"), forgot, otp: () => setView("login"), newpass: newPass, done: go, demo: demoLogin } as Record<View, () => void>)[view]();
   };
 
   const head = (title: string, sub: string, back?: View) => (
@@ -149,6 +157,9 @@ export default function AuthPanel({ next = "/profile", initial = "login", onClos
           {err && <p role="alert" style={{ margin: 0, color: "#E5867A", fontSize: 14 }}>{err}</p>}
           {primary(view === "login" ? "دخول" : "إنشاء الحساب")}
           {view === "signup" && <p className="mut" style={{ margin: 0, fontSize: 12.5, textAlign: "center" }}>بإنشاء الحساب توافق على الشروط وسياسة الخصوصية.</p>}
+          <button type="button" className="bt b3" style={{ width: "100%", borderStyle: "dashed" }} onClick={() => { setErr(""); setEmail(""); setPass(""); setView("demo"); }}>
+            <Icon name="eye" size={18} />جرّب بالحساب التجريبي
+          </button>
         </>
       )}
 
@@ -209,6 +220,20 @@ export default function AuthPanel({ next = "/profile", initial = "login", onClos
           {primary("متابعة")}
         </div>
       )}
+      {view === "demo" && (
+        <>
+          {head("الحساب التجريبي", "جرّب أثر كاملاً ببيانات جاهزة. لا يُحفظ شيء، وتُحذف كل البيانات عند الخروج أو بعد 30 دقيقة.", "login")}
+          <label className="lb">اسم المستخدم
+            <input className="fd ltr" required autoComplete="username" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="demo" />
+          </label>
+          <label className="lb">كلمة المرور
+            <input className="fd ltr" type="password" required autoComplete="current-password" value={pass} onChange={(e) => setPass(e.target.value)} />
+          </label>
+          {err && <p role="alert" style={{ margin: 0, color: "#E5867A", fontSize: 14 }}>{err}</p>}
+          {primary("ابدأ التجربة")}
+        </>
+      )}
+
       {(view === "login" || view === "signup") && !onClose && (
         <div style={{ display: "flex", justifyContent: "center", opacity: 0.5, marginTop: 4 }}><Mark size={22} /></div>
       )}

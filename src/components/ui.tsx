@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function Mark({ size = 34, color = "currentColor", animate = false }: { size?: number; color?: string; animate?: boolean }) {
   return (
@@ -138,8 +138,15 @@ export function TabBar({ active, loggedIn, onGuest }: { active: "home" | "cv" | 
     ["files", "ملفاتي", "folder", "/profile"],
     ["me", "حسابي", "user", "/profile?tab=data"],
   ];
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const set = () => document.documentElement.style.setProperty("--tabh", `${el.getBoundingClientRect().height}px`);
+    set(); const ro = new ResizeObserver(set); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
-    <nav aria-label="التنقل" className="tabbar">
+    <nav ref={ref} aria-label="التنقل" className="tabbar">
       {tabs.map(([id, label, icon, href]) => {
         const on = id === active;
         const st: React.CSSProperties = { display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "6px 0", minHeight: 52, color: on ? "var(--fg)" : "var(--mut)", fontSize: 11.5, fontWeight: on ? 600 : 500, textDecoration: "none", background: "none", border: 0, font: "inherit", cursor: "pointer" };

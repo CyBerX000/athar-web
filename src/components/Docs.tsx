@@ -1,4 +1,5 @@
 import type { CvData, Docs, Lang, Pkg, Template } from "@/lib/types";
+import { paperOf } from "@/lib/cv";
 
 const L = {
   ar: { summary: "الملخص المهني", exp: "الخبرات", edu: "التعليم", skills: "المهارات", certs: "الشهادات", proj: "المشاريع", now: "حتى الآن", dear: "", sign: "مع خالص التقدير،" },
@@ -6,6 +7,17 @@ const L = {
 };
 
 const pick = (b: { ar: string; en: string } | undefined, lang: Lang) => (b ? b[lang] || b[lang === "ar" ? "en" : "ar"] || "" : "");
+
+/** سطر التواصل: يتبع اتجاه اللغة، وكل عنصر معزول ليبقى البريد والرقم بترتيبهما الصحيح */
+function Contact({ items }: { items: string[] }) {
+  return (
+    <div style={{ fontSize: 12, marginTop: 6, opacity: 0.85 }}>
+      {items.map((x, i) => (
+        <span key={i}>{i > 0 && <span style={{ opacity: 0.5 }}>{"  |  "}</span>}<bdi dir="ltr" style={{ unicodeBidi: "isolate" }}>{x}</bdi></span>
+      ))}
+    </div>
+  );
+}
 
 type DocProps = { cv: CvData; docs: Docs | null; lang: Lang; template: Template; accent: string; hl?: string | null };
 
@@ -17,7 +29,7 @@ export function CvDoc({ cv, docs, lang, template, accent, hl }: DocProps) {
   const gap = compact ? 12 : 18;
   const H = ({ children, id }: { children: React.ReactNode; id: string }) => (
     <h4 className={hl === id ? "hl" : undefined} style={{
-      color: template === "classic" ? "#0A1A33" : accent, borderBottom: template === "modern" || template === "compact" ? `1.5px solid ${accent}` : "1px solid #ddd5c2",
+      color: template === "classic" ? "#0A1A33" : accent, borderBottom: template === "modern" || template === "compact" ? `1.5px solid ${accent}` : `1px solid ${paperOf(accent).line}`, fontWeight: 700,
       textAlign: template === "classic" ? "center" : undefined, letterSpacing: lang === "en" ? ".06em" : undefined, textTransform: lang === "en" ? "uppercase" : undefined, fontSize: compact ? 12.5 : 13.5,
     }}>{children}</h4>
   );
@@ -25,14 +37,14 @@ export function CvDoc({ cv, docs, lang, template, accent, hl }: DocProps) {
   const contact = [p.email, p.phone, pick(p.city, lang), p.linkedin, ...cv.links.filter((l) => l.inCv && l.name !== "LinkedIn").slice(0, 1).map((l) => l.url)].filter(Boolean);
   const summary = docs ? pick(docs.summary, lang) : "";
   return (
-    <article className="paper" dir={dir} lang={lang} style={{ lineHeight: compact ? 1.6 : 1.85 }}>
+    <article className="paper" dir={dir} lang={lang} style={{ lineHeight: compact ? 1.6 : 1.85, background: paperOf(accent).paper }}>
       <header style={{
         textAlign: template === "classic" || template === "exec" ? "center" : undefined, marginBottom: gap,
-        ...(template === "exec" ? { background: accent, color: "#F7F3E9", margin: "-48px -52px 22px", padding: "34px 52px 24px", borderRadius: "6px 6px 0 0" } : {}),
+        ...(template === "exec" ? { background: accent, color: "#F7F3E9", margin: "calc(-1 * var(--pv)) calc(-1 * var(--ph)) 22px", padding: "34px var(--ph) 24px", borderRadius: "6px 6px 0 0" } : {}),
       }}>
         <div className={hl === "personal" ? "hl" : undefined} style={{ fontSize: compact ? 21 : 25, fontWeight: 600, lineHeight: 1.3 }}>{pick(p.name, lang) || (lang === "ar" ? "[اسمك]" : "[Your name]")}</div>
         <div style={{ fontSize: 14.5, fontWeight: 500, opacity: 0.85 }}>{pick(p.title, lang)}</div>
-        <div style={{ fontSize: 12, marginTop: 6, opacity: 0.8, direction: "ltr", unicodeBidi: "plaintext" }}>{contact.join("  |  ")}</div>
+        <Contact items={contact as string[]} />
       </header>
       {summary && (<section style={{ marginBottom: gap }}><H id="summary">{t.summary}</H><p style={{ margin: 0 }}>{summary}</p></section>)}
       {cv.experience.length > 0 && (
@@ -97,10 +109,10 @@ export function LetterDoc({ cv, docs, lang, template, accent, hl, ad }: DocProps
   const p = cv.personal;
   const date = new Date().toLocaleDateString(lang === "ar" ? "ar-SA-u-nu-latn" : "en-GB", { year: "numeric", month: "long", day: "numeric" });
   return (
-    <article className="paper" dir={dir} lang={lang}>
+    <article className="paper" dir={dir} lang={lang} style={{ background: paperOf(accent).paper }}>
       <header style={{ borderBottom: `1.5px solid ${template === "classic" ? "#0A1A33" : accent}`, paddingBottom: 12, marginBottom: 18 }}>
         <div style={{ fontSize: 21, fontWeight: 600 }}>{pick(p.name, lang)}</div>
-        <div style={{ fontSize: 12, opacity: 0.8, direction: "ltr", unicodeBidi: "plaintext" }}>{[p.email, p.phone, pick(p.city, lang)].filter(Boolean).join("  |  ")}</div>
+        <Contact items={[p.email, p.phone, pick(p.city, lang)].filter(Boolean) as string[]} />
       </header>
       <p style={{ margin: "0 0 4px", fontSize: 12.5 }}>{date}</p>
       {ad?.org && <p style={{ margin: "0 0 14px", fontWeight: 600 }}>{ad.org}{ad.title ? (lang === "ar" ? ` — وظيفة ${ad.title}` : ` — ${ad.title}`) : ""}</p>}

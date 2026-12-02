@@ -4,6 +4,17 @@ import { NextResponse, type NextRequest } from "next/server";
 const PROTECTED = ["/start", "/review", "/result", "/profile"];
 
 export async function middleware(request: NextRequest) {
+  // الحساب التجريبي: يتجاوز Supabase تماماً ما دامت الجلسة لم تنتهِ
+  const demoExp = Number(request.cookies.get("athar-demo")?.value || 0);
+  if (demoExp) {
+    if (demoExp > Date.now()) {
+      if (request.nextUrl.pathname === "/auth") return NextResponse.redirect(new URL("/profile", request.url));
+      return NextResponse.next();
+    }
+    const res = NextResponse.redirect(new URL("/?demo=ended", request.url));
+    res.cookies.set("athar-demo", "", { path: "/", maxAge: 0 });
+    return res;
+  }
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return NextResponse.next();
   let response = NextResponse.next({ request });
   const supabase = createServerClient(

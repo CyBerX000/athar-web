@@ -6,7 +6,7 @@ export const metadata = { title: "الدخول | أثر" };
 export default async function AuthPage({ searchParams }: { searchParams: Promise<{ next?: string; view?: string }> }) {
   const sp = await searchParams;
   const next = sp.next && sp.next.startsWith("/") ? sp.next : "/profile";
-  const views: View[] = ["login", "signup", "forgot", "newpass"];
+  const views: View[] = ["login", "signup", "forgot", "newpass", "demo"];
   const initial = (views.includes(sp.view as View) ? sp.view : "login") as View;
   return (
     <main style={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>

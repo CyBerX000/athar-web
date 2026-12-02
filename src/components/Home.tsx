@@ -1,12 +1,14 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AuthPanel from "./AuthPanel";
 import Splash from "./Splash";
 import { CvThumb } from "./Docs";
 import { Icon, Lockup, Mark, TabBar, ThemeToggle } from "./ui";
 import type { Pkg } from "@/lib/types";
+import { avatarUrl, getProfile, listPkgs } from "@/lib/db";
+import { Toast } from "./ui";
 
 const STEPS = [
   { n: "01", icon: "up", t: "ارفع سيرتك أو عبّئها", d: "ارفع ملف PDF أو Word، أو عبّئ النموذج الذكي خطوة بخطوة. يرتب الذكاء الاصطناعي بياناتك وتراجعها قبل المتابعة." },
@@ -20,9 +22,30 @@ const FEATS = [
   { icon: "dl", t: "PDF أو Word", d: "حمّل السيرة والرسالة معاً بالصيغة التي تحتاجها." },
 ];
 
-export default function Home({ loggedIn, firstName, pkgs }: { loggedIn: boolean; firstName: string; pkgs: Pkg[] }) {
+export default function Home({ loggedIn, demo, firstName: fn0, pkgs: pk0, avatar: av0 }: { loggedIn: boolean; demo: boolean; firstName: string; pkgs: Pkg[]; avatar: string | null }) {
+  // في الحساب التجريبي تأتي البيانات من ذاكرة المتصفح لا من الخادم
+  const [firstName, setFirstName] = useState(fn0);
+  const [pkgs, setPkgs] = useState(pk0);
+  const [avatar, setAvatar] = useState(av0);
+  const [ended, setEnded] = useState(false);
+  useEffect(() => {
+    if (demo) {
+      getProfile().then(async (p) => { setFirstName((p?.full_name || "").split(/\s+/)[0] || ""); setAvatar(await avatarUrl(p)); });
+      listPkgs().then((l) => setPkgs(l.slice(0, 3))).catch(() => {});
+    }
+    if (new URLSearchParams(location.search).get("demo") === "ended") { setEnded(true); history.replaceState(null, "", "/"); }
+  }, [demo]);
   const router = useRouter();
   const [auth, setAuth] = useState<{ next: string; initial: "login" | "signup" } | null>(null);
+  // الزرّان الثابتان في الجوال يظهران فقط بعد أن يتجاوز المستخدم زرَّي البطل
+  const heroCta = useRef<HTMLDivElement>(null);
+  const [dock, setDock] = useState(false);
+  useEffect(() => {
+    const el = heroCta.current; if (!el) return;
+    const io = new IntersectionObserver(([e]) => setDock(!e.isIntersecting && e.boundingClientRect.top < 0));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const open = (path: "ad" | "cv") => {
     if (loggedIn) router.push(`/start/${path}`);
     else setAuth({ next: `/start/${path}`, initial: "signup" });
@@ -57,7 +80,7 @@ export default function Home({ loggedIn, firstName, pkgs }: { loggedIn: boolean;
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <ThemeToggle />
             {loggedIn ? (
-              <Link href="/profile?tab=data" className="bt ib" aria-label="حسابي" style={{ borderRadius: "50%", fontWeight: 600 }}>{firstName.slice(0, 1) || <Icon name="user" />}</Link>
+              <Link href="/profile?tab=data" className="bt ib avatar" aria-label="حسابي" style={{ borderRadius: "50%", fontWeight: 600, overflow: "hidden", padding: 0 }}>{avatar ? <img src={avatar} alt="" width={44} height={44} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : firstName.slice(0, 1) || <Icon name="user" />}</Link>
             ) : (
               <button className="bt b3 sg dsk" onClick={() => setAuth({ next: "/profile", initial: "login" })}>تسجيل الدخول</button>
             )}
@@ -82,7 +105,7 @@ export default function Home({ loggedIn, firstName, pkgs }: { loggedIn: boolean;
                 <p className="mut" style={{ margin: 0, fontSize: 18, lineHeight: 1.85, maxWidth: 560 }}>ارفع سيرتك أو ألصق إعلان الوظيفة، ويجهز لك أثر سيرة متوافقة مع ATS ورسالة تغطية على مقاس الوظيفة، تعدّلهما بالمحادثة وتحمّلهما PDF أو Word.</p>
               </>
             )}
-            <Ctas />
+            <div ref={heroCta}><Ctas /></div>
             <small className="mut" style={{ fontSize: 13.5 }}>ابدأ سيرتي: بدون إعلان · عندي إعلان: سيرة ورسالة لوظيفة محددة</small>
           </div>
 
@@ -200,12 +223,13 @@ export default function Home({ loggedIn, firstName, pkgs }: { loggedIn: boolean;
       </main>
 
       {/* أزرار ثابتة في الجوال */}
-      <div className="mob mob-cta">
-        <button className="bt b1" onClick={() => open("cv")} style={{ flex: 1 }}>ابدأ سيرتي</button>
-        <button className="bt b2" onClick={() => open("ad")} style={{ flex: 1, background: "var(--bg)" }}>عندي إعلان</button>
+      <div className={`mob mob-cta${dock ? " show" : ""}`} aria-hidden={!dock}>
+        <button className="bt b1" tabIndex={dock ? 0 : -1} onClick={() => open("cv")} style={{ flex: 1 }}>ابدأ سيرتي</button>
+        <button className="bt b2" tabIndex={dock ? 0 : -1} onClick={() => open("ad")} style={{ flex: 1, background: "var(--bg)" }}>عندي إعلان</button>
       </div>
       <TabBar active="home" loggedIn={loggedIn} onGuest={() => setAuth({ next: "/profile", initial: "login" })} />
 
+      {ended && <Toast msg="انتهت الجلسة التجريبية، وحُذفت كل بياناتها." onDone={() => setEnded(false)} />}
       {auth && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="الدخول" onClick={(e) => e.target === e.currentTarget && setAuth(null)}>
           <div className="modal"><AuthPanel next={auth.next} initial={auth.initial} onClose={() => setAuth(null)} /></div>

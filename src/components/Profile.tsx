@@ -7,7 +7,8 @@ import { CvThumb } from "./Docs";
 import Download from "./Download";
 import { pkgTitle } from "./Home";
 import { createClient } from "@/lib/supabase/client";
-import { deletePkg, getProfile, listPkgs, me, saveProfileCv, updatePkg } from "@/lib/db";
+import { avatarUrl, deletePkg, getProfile, listPkgs, me, removeAvatar, saveProfileCv, setAvatar, updatePkg } from "@/lib/db";
+import * as demoMode from "@/lib/demo";
 import { counts, emptyCv } from "@/lib/cv";
 import { useInstall } from "@/lib/pwa";
 import type { CvData, Pkg } from "@/lib/types";
@@ -19,6 +20,10 @@ export default function Profile() {
   const [pkgs, setPkgs] = useState<Pkg[] | null>(null);
   const [cv, setCvState] = useState<CvData>(emptyCv());
   const [email, setEmail] = useState("");
+  const [avatarSrc, setAvatarSrc] = useState<string | null>(null);
+  const [avBusy, setAvBusy] = useState(false);
+  const [avMenu, setAvMenu] = useState(false);
+  const [isDemo, setIsDemo] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(sp.get("saved"));
   const [menu, setMenu] = useState<string | null>(null);
   const [dl, setDl] = useState<Pkg | null>(null);
@@ -29,9 +34,18 @@ export default function Profile() {
 
   useEffect(() => {
     listPkgs().then(setPkgs).catch(() => setPkgs([]));
-    getProfile().then((p) => p?.cv?.personal && setCvState(p.cv));
+    getProfile().then(async (p) => { if (p?.cv?.personal) setCvState(p.cv); setAvatarSrc(await avatarUrl(p)); });
     me().then((u) => setEmail(u?.email || ""));
+    setIsDemo(demoMode.active());
   }, []);
+
+  async function pickAvatar(f: File | undefined) {
+    if (!f) return;
+    setAvBusy(true);
+    try { setAvatarSrc(await setAvatar(f)); setToast("حُدّثت صورتك."); }
+    catch (e) { setToast((e as Error).message === "not-image" ? "اختر ملف صورة." : (e as Error).message === "too-big" ? "الصورة أكبر من 12MB." : "تعذّر رفع الصورة."); }
+    finally { setAvBusy(false); }
+  }
   useEffect(() => { setTab(sp.get("tab") === "data" ? "data" : "files"); }, [sp]);
 
   const setCv = (next: CvData) => { setCvState(next); saveProfileCv(next).catch(() => setToast("تعذّر الحفظ.")); };
@@ -73,7 +87,7 @@ export default function Profile() {
           </nav>
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <ThemeToggle />
-            <button className="bt ib" aria-label="حسابي" style={{ borderRadius: "50%", fontWeight: 600 }} onClick={() => { setTab("data"); document.getElementById("account")?.scrollIntoView({ behavior: "smooth" }); }}>{name.slice(0, 1) || <Icon name="user" />}</button>
+            <button className="bt ib" aria-label="حسابي" style={{ borderRadius: "50%", fontWeight: 600 }} onClick={() => { setTab("data"); document.getElementById("account")?.scrollIntoView({ behavior: "smooth" }); }}>{avatarSrc ? <img src={avatarSrc} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /> : name.slice(0, 1) || <Icon name="user" />}</button>
           </div>
         </div>
       </header>
@@ -90,7 +104,20 @@ export default function Profile() {
         {/* بطاقة الملف الشخصي */}
         <section className="vel cd" style={{ padding: 28, display: "flex", flexDirection: "column", gap: 16 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-            <span style={{ width: 64, height: 64, borderRadius: "50%", background: "rgba(255,255,255,.14)", display: "grid", placeItems: "center", fontSize: 26, fontWeight: 600 }}>{name.slice(0, 1) || "؟"}</span>
+            <div style={{ position: "relative", flex: "none" }}>
+              <button type="button" className="avbtn" aria-label={avatarSrc ? "تغيير صورة الملف" : "رفع صورة للملف"} aria-haspopup="menu" aria-expanded={avMenu} onClick={() => (avatarSrc ? setAvMenu((o) => !o) : document.getElementById("avfile")?.click())} disabled={avBusy}>
+                {avatarSrc ? <img src={avatarSrc} alt="" /> : <span>{name.slice(0, 1) || "؟"}</span>}
+                <span className="avcam" aria-hidden="true"><Icon name="img" size={15} stroke={2} /></span>
+                {avBusy && <span className="avbusy" aria-hidden="true" />}
+              </button>
+              <input id="avfile" type="file" accept="image/png,image/jpeg,image/webp,image/heic" className="sr" onChange={(e) => { pickAvatar(e.target.files?.[0]); e.target.value = ""; }} />
+              {avMenu && (
+                <div role="menu" className="vc" style={{ position: "absolute", top: 76, insetInlineStart: 0, zIndex: 6, padding: 8, display: "flex", flexDirection: "column", minWidth: 170, color: "var(--fg)", animation: "fade .2s both" }}>
+                  <button role="menuitem" className="bt b3 sg" style={{ justifyContent: "flex-start", background: "transparent" }} onClick={() => { setAvMenu(false); document.getElementById("avfile")?.click(); }}>تغيير الصورة</button>
+                  <button role="menuitem" className="bt b3 sg" style={{ justifyContent: "flex-start", background: "transparent", color: "#E5867A" }} onClick={async () => { setAvMenu(false); await removeAvatar(); setAvatarSrc(null); }}>إزالة الصورة</button>
+                </div>
+              )}
+            </div>
             <div style={{ flex: 1, minWidth: 180 }}>
               <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>{name || "أكمل ملفك"}</h1>
               <p className="mut" style={{ margin: "4px 0 0" }}>{[P.title.ar || P.title.en, P.city.ar || P.city.en].filter(Boolean).join(" · ") || "أضف مسماك ومدينتك"}</p>
@@ -129,32 +156,41 @@ export default function Profile() {
                 const open = ready ? `/result/${p.id}` : `/review/${p.id}`;
                 const isNew = p.id === savedId || Date.now() - new Date(p.created_at).getTime() < 864e5;
                 return (
-                  <article key={p.id} className="vc cd hov" style={{ padding: 20, display: "flex", gap: 16, position: "relative" }}>
-                    <Link href={open} aria-label={`فتح ${pkgTitle(p)}`}><CvThumb pkg={p} w={92} /></Link>
-                    <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                        {p.ats != null && <span className="chip gold">{p.ats}%</span>}
-                        {isNew && <span className="chip ok">جديد</span>}
-                        {!ready && <span className="chip warn">مسودة</span>}
+                  <article key={p.id} className="vc cd hov pkcard">
+                    <div className="pkmain">
+                      <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+                        <AtsRing value={p.ats} />
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                            <h3 className="pktitle">{pkgTitle(p)}</h3>
+                            {isNew && <span className="chip gold">جديد</span>}
+                            {!ready && <span className="chip warn">مسودة</span>}
+                          </div>
+                          <small className="mut">{savedLabel(p.updated_at)}</small>
+                        </div>
                       </div>
-                      <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pkgTitle(p)}</h3>
-                      <small className="mut">حُفظت {new Date(p.updated_at).toLocaleDateString("ar-SA-u-nu-latn", { day: "numeric", month: "long" })}</small>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                         <span className="chip">السيرة</span>{p.job_ad && <span className="chip">الرسالة</span>}<span className="chip">العربية</span><span className="chip">English</span>
                       </div>
-                      <div className="dsk" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+                      <div style={{ borderTop: "1px solid var(--line)" }} />
+                      <div className="dsk" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         <Link className="bt b1 sg" href={open}>{ready ? "فتح وتعديل" : "أكمل المراجعة"}</Link>
                         {ready && <button className="bt b3 sg" onClick={() => setDl(p)}>تحميل</button>}
                         <Link className="bt b3 sg" href="/start/ad">استخدمها لإعلان جديد</Link>
-                        <button className="lk" style={{ color: "var(--mut)" }} onClick={() => remove(p)}>حذف</button>
                       </div>
-                      <div className="mob" style={{ gap: 8, marginTop: 4 }}>
+                      <button className="bt ib dsk" aria-label={`حذف ${pkgTitle(p)}`} title="حذف" onClick={() => remove(p)} style={{ background: "transparent", boxShadow: "none", color: "var(--mut)", width: 36, height: 36 }}><Icon name="trash" size={17} /></button>
+                      <div className="mob" style={{ gap: 8 }}>
                         <Link className="bt b1 sg" style={{ flex: 1 }} href={open}>فتح</Link>
                         <button className="bt ib" aria-label="خيارات أخرى" aria-expanded={menu === p.id} onClick={() => setMenu(menu === p.id ? null : p.id)}>⋯</button>
                       </div>
                     </div>
+                    <Link href={open} className="pkthumb" aria-label={`فتح ${pkgTitle(p)}`}>
+                      {p.job_ad && <span aria-hidden="true" className="pkback" />}
+                      <span className="dsk thumbw"><CvThumb pkg={p} w={112} /></span>
+                      <span className="mob thumbw"><CvThumb pkg={p} w={78} /></span>
+                    </Link>
                     {menu === p.id && (
-                      <div role="menu" className="vc" style={{ position: "absolute", insetInlineEnd: 16, bottom: 64, zIndex: 5, padding: 8, display: "flex", flexDirection: "column", minWidth: 200, animation: "fade .2s both" }}>
+                      <div role="menu" className="vc" style={{ position: "absolute", insetInlineStart: 16, bottom: 64, zIndex: 5, padding: 8, display: "flex", flexDirection: "column", minWidth: 200, animation: "fade .2s both" }}>
                         {ready && <button role="menuitem" className="bt b3 sg" style={{ justifyContent: "flex-start", background: "transparent" }} onClick={() => { setDl(p); setMenu(null); }}>تحميل</button>}
                         <Link role="menuitem" className="bt b3 sg" style={{ justifyContent: "flex-start", background: "transparent" }} href="/start/ad">استخدمها لإعلان جديد</Link>
                         <button role="menuitem" className="bt b3 sg" style={{ justifyContent: "flex-start", background: "transparent", color: "#E5867A" }} onClick={() => remove(p)}>حذف</button>
@@ -192,9 +228,17 @@ export default function Profile() {
               <Row title="المظهر" sub={`${theme === "light" ? "الوضع الفاتح" : "الوضع الداكن"} · يتبع جهازك حتى تغيّره`}>
                 <button className="bt b3 sg" onClick={toggleTheme}>{theme === "light" ? "التبديل إلى الداكن" : "التبديل إلى الفاتح"}</button>
               </Row>
-              <Row title="البريد وكلمة المرور" sub={email}><button className="bt b3 sg" onClick={() => setModal("password")}>تغيير كلمة المرور</button></Row>
-              <Row title="الخصوصية والبيانات" sub="نزّل نسخة من بياناتك، أو احذف حسابك وكل ملفاته"><button className="bt b3 sg" onClick={() => setModal("privacy")}>إدارة</button></Row>
-              <form action="/auth/signout" method="post" style={{ padding: "8px 18px 16px" }}><button className="lk" style={{ color: "#E5867A" }}>تسجيل الخروج</button></form>
+              {isDemo ? (
+                <Row title="حساب تجريبي" sub="كل ما تجربه محفوظ في هذه النافذة فقط، ويُحذف عند الإنهاء أو بعد 30 دقيقة">
+                  <button className="bt b3 sg" style={{ color: "#E5867A" }} onClick={() => demoMode.end("logout")}>إنهاء التجربة وحذف البيانات</button>
+                </Row>
+              ) : (
+                <>
+                  <Row title="البريد وكلمة المرور" sub={email}><button className="bt b3 sg" onClick={() => setModal("password")}>تغيير كلمة المرور</button></Row>
+                  <Row title="الخصوصية والبيانات" sub="نزّل نسخة من بياناتك، أو احذف حسابك وكل ملفاته"><button className="bt b3 sg" onClick={() => setModal("privacy")}>إدارة</button></Row>
+                  <form action="/auth/signout" method="post" style={{ padding: "8px 18px 16px" }}><button className="lk" style={{ color: "#E5867A" }}>تسجيل الخروج</button></form>
+                </>
+              )}
             </section>
 
             <section className="vc cd" style={{ padding: 24, display: "flex", gap: 14, alignItems: "flex-start", opacity: 0.85 }}>
@@ -224,6 +268,29 @@ export default function Profile() {
       {toast && <Toast msg={toast} onDone={() => setToast("")} />}
     </>
   );
+}
+
+/** دائرة التوافق مع ATS: نسبة ذهبية، أو كلمة ATS إن لم يكن هناك إعلان */
+function AtsRing({ value }: { value: number | null }) {
+  const r = 24, c = 2 * Math.PI * r, v = value == null ? 100 : Math.max(0, Math.min(100, value));
+  return (
+    <span role="img" aria-label={value == null ? "سيرة متوافقة مع ATS" : `توافق ATS ${value}%`} style={{ position: "relative", width: 56, height: 56, flex: "none", display: "grid", placeItems: "center" }}>
+      <svg viewBox="0 0 56 56" width="56" height="56" style={{ position: "absolute", inset: 0, transform: "rotate(-90deg)" }} aria-hidden="true">
+        <circle cx="28" cy="28" r={r} fill="none" stroke="var(--seg)" strokeWidth="5" />
+        <circle cx="28" cy="28" r={r} fill="none" stroke="#C9A24B" strokeWidth="5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} />
+      </svg>
+      <b style={{ fontSize: value == null ? 11 : 12.5, fontWeight: 700, direction: "ltr" }}>{value == null ? "ATS" : `${value}%`}</b>
+    </span>
+  );
+}
+
+function savedLabel(iso: string) {
+  const d = new Date(iso), now = new Date();
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 864e5);
+  if (diff === 0) return "حُفظت اليوم";
+  if (diff === 1) return "حُفظت أمس";
+  return `حُفظت ${d.toLocaleDateString("ar-SA-u-nu-latn", { day: "numeric", month: "long" })}`;
 }
 
 function Row({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {

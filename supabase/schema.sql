@@ -7,6 +7,7 @@ create table if not exists public.profiles (
   full_name text,
   cv jsonb,
   theme text check (theme in ('dark', 'light')),
+  avatar_path text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -71,3 +72,6 @@ drop policy if exists "own uploads write" on storage.objects;
 create policy "own uploads write" on storage.objects for insert with check (bucket_id = 'uploads' and (storage.foldername(name))[1] = auth.uid()::text);
 drop policy if exists "own uploads delete" on storage.objects;
 create policy "own uploads delete" on storage.objects for delete using (bucket_id = 'uploads' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- إضافة لاحقة: صورة الملف الشخصي (للمشاريع المنشأة قبلها)
+alter table public.profiles add column if not exists avatar_path text;

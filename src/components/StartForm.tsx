@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FlowTop, Icon } from "./ui";
+import SkillInput from "./SkillInput";
 import { createPkg, getProfile, saveProfileCv, upload } from "@/lib/db";
 import { bi, emptyCv, newCertificate, newEducation, newExperience, newProject } from "@/lib/cv";
 import type { CvData, Entry, Lang, Link as LinkT } from "@/lib/types";
@@ -51,7 +52,6 @@ export default function StartForm({ entry }: { entry: Entry }) {
   const [title, setTitle] = useState("");
   const [cv, setCv] = useState<CvData>(() => ({ ...emptyCv(), education: [newEducation()], experience: [newExperience()], certificates: [newCertificate()], projects: [newProject()] }));
   const [step, setStep] = useState(0);
-  const [skill, setSkill] = useState("");
   const [linkForm, setLinkForm] = useState<{ name: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -133,14 +133,16 @@ export default function StartForm({ entry }: { entry: Entry }) {
 
   const adCard = (
     <div ref={adRef} className={`${ad ? "vel" : "vc"} cd`} style={{ padding: 28, display: "flex", flexDirection: "column", gap: 16, order: ad ? 1 : 3 }}>
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+      <div className="adhead">
         <span className="icn" style={ad ? { background: "rgba(255,255,255,.12)" } : undefined}><Icon name="mail" /></span>
-        <div style={{ flex: 1 }}>
+        <div className="adtitle">
           <h2 style={{ margin: 0, fontSize: 19, fontWeight: 600 }}>{ad ? "إعلان الوظيفة" : "عندك إعلان وظيفة؟"}</h2>
           <p className="mut" style={{ margin: "4px 0 0", fontSize: 14.5 }}>{ad ? "هو أساس تخصيص السيرة والرسالة" : "أضفه إن أردت سيرة ورسالة لوظيفة محددة"}</p>
         </div>
-        <span className="chip" style={{ background: ad ? "rgba(79,179,246,.18)" : undefined, color: ad ? "#8FD0FA" : undefined }}>{ad ? "مطلوب" : "اختياري"}</span>
-        {!ad && <button type="button" className="bt b3 sg" aria-expanded={adOpen} onClick={() => setAdOpen((o) => !o)}>{adOpen ? "إخفاء" : "أضف الإعلان"}</button>}
+        <div className="adact">
+          <span className="chip" style={{ background: ad ? "rgba(79,179,246,.18)" : undefined, color: ad ? "#8FD0FA" : undefined }}>{ad ? "مطلوب" : "اختياري"}</span>
+          {!ad && <button type="button" className="bt b3 sg" aria-expanded={adOpen} onClick={() => setAdOpen((o) => !o)}>{adOpen ? "إخفاء" : "أضف الإعلان"}</button>}
+        </div>
       </div>
       {adOpen && (
         <>
@@ -245,7 +247,7 @@ export default function StartForm({ entry }: { entry: Entry }) {
                     <div className="wd" style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 6 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
                         <div><b style={{ fontWeight: 600 }}>روابطك الأخرى</b><div className="mut" style={{ fontSize: 13.5 }}>موقعك، أعمالك، GitHub، Behance… أضف ما تشاء</div></div>
-                        {!linkForm && <button type="button" className="bt b3 sg" onClick={() => setLinkForm({ name: "", url: "" })}><Icon name="plus" size={18} />أضف رابطاً</button>}
+                        {!linkForm && <button type="button" className="bt b3 sg" style={{ whiteSpace: "nowrap", flex: "none" }} onClick={() => setLinkForm({ name: "", url: "" })}><Icon name="plus" size={18} />أضف رابطاً</button>}
                       </div>
                       {linkForm && (
                         <div className="g2" style={{ padding: 16, borderRadius: 18, background: "var(--seg)" }}>
@@ -293,13 +295,10 @@ export default function StartForm({ entry }: { entry: Entry }) {
 
                 {step === 3 && (
                   <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                    <form onSubmit={(e) => { e.preventDefault(); const v = skill.trim(); if (v) { setCv((c) => ({ ...c, skills: [...c.skills, bi(v)] })); setSkill(""); } }} style={{ display: "flex", gap: 10 }}>
-                      <input className="fd" style={{ flex: 1 }} value={skill} onChange={(e) => setSkill(e.target.value)} placeholder="مهارة جديدة" aria-label="مهارة جديدة" />
-                      <button className="bt b1 sg" type="submit">إضافة</button>
-                    </form>
+                    <SkillInput existing={cv.skills.map((x) => x.ar)} onAdd={(list) => setCv((c) => ({ ...c, skills: [...c.skills, ...list.map((x) => bi(x))] }))} />
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                       {cv.skills.map((s, i) => (
-                        <span key={i} className="chip" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, padding: "6px 8px 6px 14px", color: "var(--fg)" }}>
+                        <span key={i} className="chip wrap" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, padding: "6px 8px 6px 14px", color: "var(--fg)" }}>
                           {s.ar}<button type="button" aria-label={`حذف ${s.ar}`} onClick={() => setCv((c) => ({ ...c, skills: c.skills.filter((_, j) => j !== i) }))} style={{ background: "none", border: 0, color: "var(--mut)", cursor: "pointer", display: "grid", placeItems: "center", width: 24, height: 24 }}><Icon name="x" size={14} /></button>
                         </span>
                       ))}
