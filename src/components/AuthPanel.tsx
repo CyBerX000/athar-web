@@ -31,10 +31,10 @@ export default function AuthPanel({ next = "/profile", initial = "login", onClos
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
   const [pass2, setPass2] = useState("");
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [showPass, setShowPass] = useState(false);
+  const [sent, setSent] = useState(false);
 
   const nextKey = Object.keys(NEXT_LABEL).find((k) => next.startsWith(k));
   const go = () => { router.replace(next); router.refresh(); };
@@ -54,25 +54,14 @@ export default function AuthPanel({ next = "/profile", initial = "login", onClos
     if (pass.length < 8) throw new Error("password should be");
     const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { full_name: name }, emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}` } });
     if (error) throw error;
-    if (data.session) go(); else { setCode(""); setView("verify"); }
+    if (data.session) go(); else { setSent(false); setView("verify"); }
   });
 
-  const verifySignup = () => run(async () => {
-    const { error } = await sb.auth.verifyOtp({ email, token: code, type: "signup" });
-    if (error) throw error;
-    go();
-  });
-
+  const resetUrl = () => `${location.origin}/auth/callback?next=${encodeURIComponent("/auth?view=newpass")}`;
   const forgot = () => run(async () => {
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/auth/callback?next=/auth?view=newpass` });
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: resetUrl() });
     if (error) throw error;
-    setCode(""); setView("otp");
-  });
-
-  const verifyReset = () => run(async () => {
-    const { error } = await sb.auth.verifyOtp({ email, token: code, type: "recovery" });
-    if (error) throw error;
-    setPass(""); setPass2(""); setView("newpass");
+    setSent(false); setView("otp");
   });
 
   const newPass = () => run(async () => {
@@ -90,12 +79,13 @@ export default function AuthPanel({ next = "/profile", initial = "login", onClos
 
   const resend = (type: "signup" | "recovery") => run(async () => {
     if (type === "signup") { const { error } = await sb.auth.resend({ type: "signup", email }); if (error) throw error; }
-    else { const { error } = await sb.auth.resetPasswordForEmail(email); if (error) throw error; }
+    else { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: resetUrl() }); if (error) throw error; }
+    setSent(true);
   });
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    ({ login, signup, verify: verifySignup, forgot, otp: verifyReset, newpass: newPass, done: go } as Record<View, () => void>)[view]();
+    ({ login, signup, verify: () => setView("login"), forgot, otp: () => setView("login"), newpass: newPass, done: go } as Record<View, () => void>)[view]();
   };
 
   const head = (title: string, sub: string, back?: View) => (
@@ -120,12 +110,6 @@ export default function AuthPanel({ next = "/profile", initial = "login", onClos
         <input className="fd ltr" type={showPass ? "text" : "password"} required minLength={view === "login" ? 1 : 8} autoComplete={ac} value={val} onChange={(e) => set(e.target.value)} style={{ width: "100%", paddingInlineEnd: 52 }} />
         <button type="button" className="lk" onClick={() => setShowPass((s) => !s)} aria-label={showPass ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"} style={{ position: "absolute", insetInlineEnd: 12, top: 0, bottom: 0, color: "var(--mut)" }}><Icon name="eye" size={20} /></button>
       </span>
-    </label>
-  );
-  const codeField = (
-    <label className="lb">رمز التحقق
-      <input className="fd ltr" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6,8}" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="••••••" style={{ textAlign: "center", letterSpacing: ".5em", fontSize: 22, fontWeight: 600 }} />
-      <small>أرسلنا الرمز إلى <b className="ltr" style={{ color: "var(--fg)" }}>{email}</b></small>
     </label>
   );
   const primary = (label: string) => (
@@ -170,30 +154,40 @@ export default function AuthPanel({ next = "/profile", initial = "login", onClos
 
       {view === "verify" && (
         <>
-          {head("أكّد بريدك", "أدخل الرمز الذي وصلك على البريد، أو افتح رابط التأكيد في الرسالة.", "signup")}
-          {codeField}
+          {head("أكّد بريدك", "أرسلنا لك رابط التأكيد. افتحه من بريدك، ونكمل بك تلقائياً.", "signup")}
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center", padding: "8px 0" }}>
+            <span className="icn" style={{ width: 64, height: 64, borderRadius: 20, color: "#4FB3F6" }}><Icon name="mail" size={30} /></span>
+            <b className="ltr" style={{ fontWeight: 600 }}>{email}</b>
+            <small className="mut" style={{ lineHeight: 1.7 }}>ما وصلتك؟ تحقق من مجلد الرسائل غير المرغوبة، أو أعد الإرسال بعد دقيقة.</small>
+          </div>
           {err && <p role="alert" style={{ margin: 0, color: "#E5867A", fontSize: 14 }}>{err}</p>}
-          {primary("تأكيد")}
-          <button type="button" className="lk" onClick={() => resend("signup")} disabled={busy}>إعادة إرسال الرمز</button>
+          {sent && !err && <p role="status" style={{ margin: 0, color: "#4FB3F6", fontSize: 14, textAlign: "center" }}>أعدنا الإرسال.</p>}
+          {primary("أكّدت بريدي، سجّل الدخول")}
+          <button type="button" className="lk" onClick={() => resend("signup")} disabled={busy}>إعادة إرسال الرابط</button>
         </>
       )}
 
       {view === "forgot" && (
         <>
-          {head("استعادة كلمة المرور", "أدخل بريدك ونرسل لك رمز تحقق.", "login")}
+          {head("استعادة كلمة المرور", "أدخل بريدك ونرسل لك رابطاً لتعيين كلمة مرور جديدة.", "login")}
           {emailField}
           {err && <p role="alert" style={{ margin: 0, color: "#E5867A", fontSize: 14 }}>{err}</p>}
-          {primary("أرسل الرمز")}
+          {primary("أرسل الرابط")}
         </>
       )}
 
       {view === "otp" && (
         <>
-          {head("رمز التحقق", "تحقق من بريدك. الرمز صالح لفترة قصيرة.", "forgot")}
-          {codeField}
+          {head("افتح بريدك", "أرسلنا لك رابطاً لتعيين كلمة مرور جديدة. افتحه من هذا الجهاز.", "forgot")}
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center", padding: "8px 0" }}>
+            <span className="icn" style={{ width: 64, height: 64, borderRadius: 20, color: "#4FB3F6" }}><Icon name="mail" size={30} /></span>
+            <b className="ltr" style={{ fontWeight: 600 }}>{email}</b>
+            <small className="mut" style={{ lineHeight: 1.7 }}>ما وصلتك؟ تحقق من مجلد الرسائل غير المرغوبة، أو أعد الإرسال بعد دقيقة.</small>
+          </div>
           {err && <p role="alert" style={{ margin: 0, color: "#E5867A", fontSize: 14 }}>{err}</p>}
-          {primary("تحقق")}
-          <button type="button" className="lk" onClick={() => resend("recovery")} disabled={busy}>إعادة إرسال الرمز</button>
+          {sent && !err && <p role="status" style={{ margin: 0, color: "#4FB3F6", fontSize: 14, textAlign: "center" }}>أعدنا الإرسال.</p>}
+          {primary("رجوع لتسجيل الدخول")}
+          <button type="button" className="lk" onClick={() => resend("recovery")} disabled={busy}>إعادة إرسال الرابط</button>
         </>
       )}
 
