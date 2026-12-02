@@ -189,7 +189,7 @@ ${LANG_RULES}
 - عدّل فقط ما طلبه المستخدم، وأبقِ الباقي حرفياً.
 - لا تغيّر التصميم أو الألوان أو القوالب (يتولاها الموقع)، ولا تضف جداول أو أعمدة أو رموزاً.
 - إن طلب معلومة غير موجودة (رقم، إنجاز، شهادة)، لا تخترعها: اطلب منه في الرد أن يزودك بها.
-- إن طلب إضافة كلمة مفتاحية من الإعلان: أضفها بنصها كما وردت (نفس الكلمة لأن أنظمة ATS تبحث عنها حرفياً) إلى المهارات، واذكرها أيضاً في نقطة خبرة مناسبة إن كانت تصف عملاً مذكوراً فيها. لا تضف خبرة جديدة.
+- إن طلب إضافة كلمة مفتاحية من الإعلان: أضفها إلى المهارات بنصها كما وردت في نسخة لغة الإعلان (لأن أنظمة ATS تبحث عنها حرفياً)، وبترجمتها المهنية في النسخة الأخرى (مثال: {"ar":"تدقيق لغوي","en":"Proofreading"}). أسماء الأدوات والاختصارات تبقى كما هي في النسختين. واذكرها أيضاً في نقطة خبرة مناسبة إن كانت تصف عملاً مذكوراً فيها. لا تضف خبرة جديدة.
 - "skills" إن أرسلتها: القائمة الكاملة بعد التعديل (القديمة مع الجديدة)، كل مهارة 5 كلمات بحد أقصى.
 - "reply": جملة أو جملتان بالعربية الفصحى المبسطة، بصيغة المفرد، تشرح ما عدّلته.
 - أعد JSON فقط، وضع فيه الحقول التي تغيّرت فقط.`;
@@ -232,3 +232,57 @@ ${i.ad ? `## الإعلان: ${i.ad.title} · ${i.ad.org} · الكلمات: ${i
 }
 /** إن أعاد النموذج لغة واحدة فقط، نحتفظ بالأخرى كما كانت */
 const mergeBi = (old: Bi, nu: Bi): Bi => ({ ar: nu.ar || old.ar, en: nu.en || old.en });
+
+
+/* ---------- 4) إكمال الترجمة الناقصة ---------- */
+
+const AR = /[\u0600-\u06FF]/;
+type Slot = { id: string; get: () => Bi; set: (v: Bi) => void; arOk?: boolean };
+
+/** الحقول التي تحتاج ترجمة: نسخة إنجليزية فيها عربي، أو نسخة عربية بلا عربي (عدا أسماء الجهات والأشخاص) */
+function slots(cv: CvData): Slot[] {
+  const out: Slot[] = [];
+  const add = (id: string, o: Record<string, unknown>, k: string, arOk = false) => out.push({ id, get: () => o[k] as Bi, set: (v) => { o[k] = v; }, arOk });
+  add("personal.title", cv.personal, "title"); add("personal.city", cv.personal, "city", true);
+  cv.skills.forEach((_, n) => out.push({ id: `skills.${n}`, get: () => cv.skills[n], set: (v) => { cv.skills[n] = v; } }));
+  cv.experience.forEach((e, n) => { add(`exp.${n}.title`, e, "title"); add(`exp.${n}.org`, e, "org", true); add(`exp.${n}.details`, e, "details"); });
+  cv.education.forEach((e, n) => { add(`edu.${n}.degree`, e, "degree"); add(`edu.${n}.school`, e, "school", true); });
+  cv.certificates.forEach((c, n) => { add(`certs.${n}.name`, c, "name", true); add(`certs.${n}.issuer`, c, "issuer", true); });
+  cv.projects.forEach((p, n) => { add(`proj.${n}.name`, p, "name", true); add(`proj.${n}.role`, p, "role"); add(`proj.${n}.desc`, p, "desc"); });
+  return out;
+}
+
+/** يترجم ما نقص من النسختين في طلب واحد صغير. يعدّل cv مباشرة ويعيد عدد الحقول المترجمة */
+export async function fixBilingual(cv: CvData): Promise<number> {
+  const todo: { id: string; text: string; to: Lang; s: Slot }[] = [];
+  for (const s of slots(cv)) {
+    const b = s.get();
+    if (!b || (!b.ar && !b.en)) continue;
+    if (b.en && AR.test(b.en)) todo.push({ id: s.id, text: b.en, to: "en", s });
+    else if (!b.en && b.ar) todo.push({ id: s.id, text: b.ar, to: "en", s });
+    const src = b.ar || b.en;
+    const oneToken = /^[A-Za-z0-9][\w.+#&]*$/.test(src.trim()); // Excel, SAP, IFRS: تبقى كما هي
+    if (!s.arOk && !oneToken && ((b.ar && !AR.test(b.ar)) || (!b.ar && b.en))) todo.push({ id: s.id, text: b.ar || b.en, to: "ar", s });
+  }
+  if (!todo.length) return 0;
+  const system = `أنت مترجم مهني للسير الذاتية بين العربية والإنجليزية.
+${LANG_RULES}
+- أسماء الأدوات والبرامج والاختصارات المعروفة (Excel, SAP, IFRS, Power BI, SEO) تبقى كما هي في النسختين.
+- المصطلح المركّب يُترجم ويبقى الاختصار، مثل On-Page SEO ← «تحسين SEO داخل الصفحة».
+- المهارة 5 كلمات بحد أقصى. النقاط المتعددة: سطر لكل نقطة كما في الأصل.
+- أعد JSON فقط.`;
+  const prompt = `ترجم كل عنصر إلى اللغة المحددة في "to":\n${JSON.stringify(todo.slice(0, 60).map(({ id, text, to }) => ({ id: `${id}>${to}`, text, to })))}\n\nالشكل: {"t":{"<id>":"الترجمة"}}`;
+  try {
+    const { json } = await askJSON<{ t?: Record<string, string> }>({ system, prompt, maxTokens: 4000, timeoutMs: 25000 });
+    let n = 0;
+    for (const x of todo.slice(0, 60)) {
+      const v = str(json.t?.[`${x.id}>${x.to}`], 3000);
+      if (!v) continue;
+      if (x.to === "en" && AR.test(v)) continue;
+      if (x.to === "ar" && !AR.test(v) && !/^[A-Za-z0-9 .+#&/-]{1,30}$/.test(v)) continue;
+      x.s.set({ ...x.s.get(), [x.to]: v });
+      n++;
+    }
+    return n;
+  } catch { return 0; }
+}

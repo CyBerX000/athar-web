@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { guard } from "@/lib/ai/guard";
 import { chat as rules } from "@/lib/ai/mock";
-import { chatEdit } from "@/lib/ai/tasks";
+import { chatEdit, fixBilingual } from "@/lib/ai/tasks";
 import type { ChatMsg, CvData, Docs, JobAd } from "@/lib/types";
 
 export const maxDuration = 60;
@@ -22,5 +22,16 @@ export async function POST(req: Request) {
   if (!g.ok) return g.res;
   const ai = await chatEdit({ msg, tab: b.tab, target: r.target, cv: b.cv, docs: b.docs, ad: b.ad || null, history: b.history || [] });
   if (!ai) return NextResponse.json({ ...r, reply: "الذكاء الاصطناعي مشغول الآن. جرّب بعد دقيقة، وأقدر حالياً أغيّر اللون والقالب وأختصر الملخص.", engine: "rules" });
-  return NextResponse.json({ reply: ai.reply, docs: ai.docs, experience: ai.experience, skills: ai.skills, target: r.target, engine: ai.engine });
+  // نكمل ترجمة المهارات والخبرات التي تغيّرت (أو التي كانت ناقصة من قبل)
+  const tmp: CvData = JSON.parse(JSON.stringify(b.cv));
+  if (ai.skills) tmp.skills = ai.skills;
+  for (const e of ai.experience || []) if (tmp.experience[e.index]) tmp.experience[e.index].details = e.details;
+  const before = JSON.stringify([tmp.skills, tmp.experience.map((e) => e.details)]);
+  if (await fixBilingual({ ...tmp, education: [], certificates: [], projects: [], personal: { ...tmp.personal, title: { ar: "-", en: "-" }, city: { ar: "-", en: "-" } } })) {
+    // fixBilingual عدّل المصفوفات نفسها داخل tmp
+  }
+  const changed = JSON.stringify([tmp.skills, tmp.experience.map((e) => e.details)]) !== before;
+  const skills = ai.skills || (changed ? tmp.skills : undefined);
+  const experience = changed ? tmp.experience.map((e, index) => ({ index, details: e.details })) : ai.experience;
+  return NextResponse.json({ reply: ai.reply, docs: ai.docs, experience, skills, target: r.target, engine: ai.engine });
 }
