@@ -7,9 +7,11 @@ export const maxDuration = 30;
 /** فحص المزودين: /api/ai/health ، وتجربة توليد قصيرة: /api/ai/health?gen=1 */
 export async function GET(req: Request) {
   const out: Record<string, unknown> = { providers: await health(), order: process.env.AI_ORDER || "gemini,groq" };
-  if (new URL(req.url).searchParams.get("gen") === "1") {
+  const gen = new URL(req.url).searchParams.get("gen");
+  if (gen) {
     try {
-      const r = await askJSON<{ ok: string }>({ system: "Return JSON only.", prompt: 'Return {"ok":"تم"}', maxTokens: 200, timeoutMs: 20000 });
+      const only = gen === "gemini" || gen === "groq" ? gen : undefined;
+      const r = await askJSON<{ ok: string }>({ system: "Return JSON only.", prompt: 'Return {"ok":"تم"}', maxTokens: 1024, timeoutMs: 20000, only });
       out.gen = { provider: r.provider, model: r.model, json: r.json };
     } catch (e) { out.gen = { error: (e as Error).message, details: (e as Error & { details?: string[] }).details }; }
   }

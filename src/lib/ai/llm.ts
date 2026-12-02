@@ -7,7 +7,7 @@ import "server-only";
  */
 
 export type FilePart = { mime: string; data: string }; // base64
-export type AskOpts = { system: string; prompt: string; files?: FilePart[]; maxTokens?: number; timeoutMs?: number };
+export type AskOpts = { system: string; prompt: string; files?: FilePart[]; maxTokens?: number; timeoutMs?: number; only?: "gemini" | "groq" };
 export type AskResult<T> = { json: T; provider: string; model: string };
 
 const GEMINI_MODELS = (process.env.GEMINI_MODELS || "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview").split(",").map((s) => s.trim()).filter(Boolean);
@@ -94,7 +94,7 @@ export function aiConfigured() {
 /** يسأل أول مزود متاح ويعيد JSON. يرمي خطأ "ai-unavailable" إذا فشل الجميع */
 export async function askJSON<T>(o: AskOpts): Promise<AskResult<T>> {
   const errors: string[] = [];
-  for (const name of order(!!o.files?.length)) {
+  for (const name of order(!!o.files?.length).filter((n) => !o.only || n === o.only)) {
     const { run, models } = RUNNERS[name];
     for (const model of models) {
       if (deadModels.has(`${name}:${model}`)) continue;
