@@ -5,7 +5,7 @@
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   full_name text,
-  cv jsonb not null default '{}'::jsonb,
+  cv jsonb,
   theme text check (theme in ('dark', 'light')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -34,7 +34,7 @@ create table if not exists public.packages (
 create index if not exists packages_user_idx on public.packages (user_id, updated_at desc);
 
 -- تحديث updated_at تلقائياً
-create or replace function public.touch_updated_at() returns trigger language plpgsql as $$
+create or replace function public.touch_updated_at() returns trigger language plpgsql set search_path = '' as $$
 begin new.updated_at = now(); return new; end $$;
 drop trigger if exists profiles_touch on public.profiles;
 create trigger profiles_touch before update on public.profiles for each row execute function public.touch_updated_at();
@@ -50,6 +50,7 @@ begin
 end $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
 
 -- الصلاحيات: كل مستخدم يرى ويعدّل بياناته فقط
 alter table public.profiles enable row level security;

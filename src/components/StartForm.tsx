@@ -60,7 +60,7 @@ export default function StartForm({ entry }: { entry: Entry }) {
 
   useEffect(() => {
     getProfile().then((p) => {
-      if (p?.cv && (p.cv.personal.name.ar || p.cv.personal.name.en)) {
+      if (p?.cv?.personal && (p.cv.personal.name.ar || p.cv.personal.name.en)) {
         const lang: Lang = p.cv.personal.name.ar ? "ar" : "en";
         const d = toDraft(p.cv, lang);
         setCv({ ...d, education: d.education.length ? d.education : [newEducation()], experience: d.experience.length ? d.experience : [newExperience()], certificates: d.certificates.length ? d.certificates : [newCertificate()], projects: d.projects.length ? d.projects : [newProject()] });

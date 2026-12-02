@@ -29,7 +29,7 @@ export default function Profile() {
 
   useEffect(() => {
     listPkgs().then(setPkgs).catch(() => setPkgs([]));
-    getProfile().then((p) => p?.cv && setCvState(p.cv));
+    getProfile().then((p) => p?.cv?.personal && setCvState(p.cv));
     me().then((u) => setEmail(u?.email || ""));
   }, []);
   useEffect(() => { setTab(sp.get("tab") === "data" ? "data" : "files"); }, [sp]);
