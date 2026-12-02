@@ -10,8 +10,8 @@ export type FilePart = { mime: string; data: string }; // base64
 export type AskOpts = { system: string; prompt: string; files?: FilePart[]; maxTokens?: number; timeoutMs?: number; only?: "gemini" | "groq" };
 export type AskResult<T> = { json: T; provider: string; model: string };
 
-const GEMINI_MODELS = (process.env.GEMINI_MODELS || "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview").split(",").map((s) => s.trim()).filter(Boolean);
-const GROQ_MODELS = (process.env.GROQ_MODELS || "openai/gpt-oss-120b,llama-3.3-70b-versatile,qwen/qwen3-32b").split(",").map((s) => s.trim()).filter(Boolean);
+const GEMINI_MODELS = (process.env.GEMINI_MODELS || "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-latest").split(",").map((s) => s.trim()).filter(Boolean);
+const GROQ_MODELS = (process.env.GROQ_MODELS || "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",").map((s) => s.trim()).filter(Boolean);
 
 class ProviderError extends Error {
   constructor(public provider: string, public status: number, msg: string, public skipModel = false) { super(msg); }
@@ -105,9 +105,9 @@ export async function askJSON<T>(o: AskOpts): Promise<AskResult<T>> {
         const pe = e as ProviderError;
         errors.push(`${name}/${model}: ${pe.status ?? ""} ${(pe.message || "").slice(0, 120)}`);
         if (pe.skipModel) { deadModels.add(`${name}:${model}`); continue; }
-        if (pe.status === 0 || pe.status === 415) break; // لا مفتاح أو لا يدعم الملفات: انتقل للمزود التالي
-        if (pe.status === 429 || pe.status >= 500 || pe.name === "TimeoutError" || pe.message === "bad-json") break; // حصة أو عطل: المزود التالي
-        break;
+        if (pe.status === 0 || pe.status === 415 || pe.status === 401 || pe.status === 403) break; // مشكلة مفتاح أو لا يدعم الملفات: المزود التالي
+        // ضغط أو حصة أو عطل أو رد غير صالح: كل نموذج له حصته، فنجرّب النموذج التالي لنفس المزود
+        continue;
       }
     }
   }
