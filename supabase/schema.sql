@@ -1,0 +1,72 @@
+-- أثر | ATHAR — قاعدة البيانات
+-- شغّل هذا الملف مرة واحدة من Supabase ← SQL Editor
+
+-- ملف المستخدم: بياناته المحفوظة بالعربية والإنجليزية، تُعاد في كل سيرة جديدة
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  full_name text,
+  cv jsonb not null default '{}'::jsonb,
+  theme text check (theme in ('dark', 'light')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- كل نسخة (سيرة + رسالة لوظيفة) تُحفظ هنا
+create table if not exists public.packages (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  entry text not null check (entry in ('ad', 'cv')),
+  job_ad jsonb,
+  src_lang text not null default 'ar' check (src_lang in ('ar', 'en')),
+  source_path text,
+  cv jsonb not null default '{}'::jsonb,
+  review jsonb not null default '{"ok":{},"skipped":{},"trOk":false,"flags":{}}'::jsonb,
+  docs jsonb,
+  template text not null default 'modern',
+  accent text not null default '#C9A24B',
+  ats int,
+  chats jsonb not null default '{"cv":[],"letter":[]}'::jsonb,
+  status text not null default 'draft' check (status in ('draft', 'review', 'ready')),
+  downloaded boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists packages_user_idx on public.packages (user_id, updated_at desc);
+
+-- تحديث updated_at تلقائياً
+create or replace function public.touch_updated_at() returns trigger language plpgsql as $$
+begin new.updated_at = now(); return new; end $$;
+drop trigger if exists profiles_touch on public.profiles;
+create trigger profiles_touch before update on public.profiles for each row execute function public.touch_updated_at();
+drop trigger if exists packages_touch on public.packages;
+create trigger packages_touch before update on public.packages for each row execute function public.touch_updated_at();
+
+-- إنشاء ملف المستخدم عند التسجيل
+create or replace function public.handle_new_user() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, full_name) values (new.id, coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name'))
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
+
+-- الصلاحيات: كل مستخدم يرى ويعدّل بياناته فقط
+alter table public.profiles enable row level security;
+alter table public.packages enable row level security;
+
+drop policy if exists "own profile" on public.profiles;
+create policy "own profile" on public.profiles for all using (auth.uid() = id) with check (auth.uid() = id);
+
+drop policy if exists "own packages" on public.packages;
+create policy "own packages" on public.packages for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- الملفات المرفوعة (السير، صور الإعلانات، ملفات المشاريع): مجلد لكل مستخدم
+insert into storage.buckets (id, name, public) values ('uploads', 'uploads', false) on conflict (id) do nothing;
+
+drop policy if exists "own uploads read" on storage.objects;
+create policy "own uploads read" on storage.objects for select using (bucket_id = 'uploads' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "own uploads write" on storage.objects;
+create policy "own uploads write" on storage.objects for insert with check (bucket_id = 'uploads' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "own uploads delete" on storage.objects;
+create policy "own uploads delete" on storage.objects for delete using (bucket_id = 'uploads' and (storage.foldername(name))[1] = auth.uid()::text);

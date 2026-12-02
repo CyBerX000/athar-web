@@ -1,0 +1,18 @@
+{
+  "name": "أثر | ATHAR",
+  "short_name": "أثر",
+  "description": "سيرة ذاتية متوافقة مع ATS ورسالة تغطية على مقاس الوظيفة، بالعربية والإنجليزية.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0A1A33",
+  "background_color": "#070C16",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

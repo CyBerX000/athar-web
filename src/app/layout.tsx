@@ -1,0 +1,41 @@
+import type { Metadata, Viewport } from "next";
+import "@fontsource/ibm-plex-sans-arabic/400.css";
+import "@fontsource/ibm-plex-sans-arabic/500.css";
+import "@fontsource/ibm-plex-sans-arabic/600.css";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "أثر | ATHAR",
+  description: "سيرة ذاتية متوافقة مع ATS ورسالة تغطية على مقاس الوظيفة، بالعربية والإنجليزية.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "أثر", statusBarStyle: "black-translucent" },
+  icons: {
+    icon: [{ url: "/icons/icon-32.png", sizes: "32x32" }, { url: "/icons/icon-192.png", sizes: "192x192" }],
+    apple: "/icons/icon-180.png",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0A1A33",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
+// يطبّق الوضع المحفوظ أو وضع الجهاز قبل الرسم لمنع الوميض
+const swScript = `if('serviceWorker' in navigator&&location.hostname!=='localhost'){addEventListener('load',function(){navigator.serviceWorker.register('/sw.js')})}`;
+const themeScript = `(function(){try{var t=localStorage.getItem('athar-theme');if(!t){t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'}document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='dark'}})()`;
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="ar" dir="rtl" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body>
+        {children}
+        <script dangerouslySetInnerHTML={{ __html: swScript }} />
+      </body>
+    </html>
+  );
+}
