@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   if (gen) {
     try {
       const only = gen === "gemini" || gen === "groq" ? gen : undefined;
-      const r = await askJSON<{ ok: string }>({ system: "Return JSON only.", prompt: 'Return {"ok":"تم"}', maxTokens: 1024, timeoutMs: 20000, only });
+      const r = await askJSON<{ ok: string }>({ system: "Return JSON only.", prompt: 'Return {"ok":"تم"}', maxTokens: 1024, timeoutMs: 24000, perCallMs: 9000, only });
       out.gen = { provider: r.provider, model: r.model, json: r.json };
     } catch (e) { out.gen = { error: (e as Error).message, details: (e as Error & { details?: string[] }).details }; }
   }

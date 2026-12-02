@@ -7,10 +7,10 @@ import "server-only";
  */
 
 export type FilePart = { mime: string; data: string }; // base64
-export type AskOpts = { system: string; prompt: string; files?: FilePart[]; maxTokens?: number; timeoutMs?: number; only?: "gemini" | "groq" };
+export type AskOpts = { system: string; prompt: string; files?: FilePart[]; maxTokens?: number; timeoutMs?: number; perCallMs?: number; only?: "gemini" | "groq" };
 export type AskResult<T> = { json: T; provider: string; model: string };
 
-const GEMINI_MODELS = (process.env.GEMINI_MODELS || "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-latest").split(",").map((s) => s.trim()).filter(Boolean);
+const GEMINI_MODELS = (process.env.GEMINI_MODELS || "gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.1-flash-lite,gemini-flash-latest").split(",").map((s) => s.trim()).filter(Boolean);
 const GROQ_MODELS = (process.env.GROQ_MODELS || "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",").map((s) => s.trim()).filter(Boolean);
 
 class ProviderError extends Error {
@@ -103,7 +103,7 @@ export async function askJSON<T>(o: AskOpts): Promise<AskResult<T>> {
       const left = deadline - Date.now();
       if (left < 6000) { errors.push(`${name}/${model}: skipped, no time left`); continue; }
       try {
-        const raw = await run(model, { ...o, timeoutMs: Math.min(o.timeoutMs || 50000, left) });
+        const raw = await run(model, { ...o, timeoutMs: Math.min(o.perCallMs || 28000, left - 1000) });
         return { json: parseJSON<T>(raw), provider: name, model };
       } catch (e) {
         const pe = e as ProviderError;
