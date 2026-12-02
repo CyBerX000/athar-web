@@ -61,7 +61,7 @@ export function generate(cv: CvData, ad: JobAd | null): { docs: Docs; ats: numbe
       closing: bi(`أتطلع إلى فرصة لقائكم ومناقشة ما يمكنني تقديمه لـ${org.ar}. شاكراً لكم وقتكم واهتمامكم.`, `I look forward to discussing how I can contribute to ${org.en}. Thank you for your time and consideration.`),
     },
   };
-  return { docs, ats: ad ? atsScore(cv, ad.keywords) : null };
+  return { docs, ats: ad ? atsScore(cv, ad.keywords, docs) : null };
 }
 
 const COMPLEX = /(صورة|صوره|صورتي|عمودين|أعمدة|اعمدة|جدول|جداول|أيقونات|ايقونات|رسوم|إنفوجرافيك|انفوجرافيك|تدرج|خلفية|زخرفة|ألوان كثيرة|ملون|photo|columns|table|icons|infographic|gradient|background)/i;

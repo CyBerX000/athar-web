@@ -263,3 +263,17 @@ nav.dsk, ol.dsk { display: flex; align-items: center; }
 .avbtn:focus-visible { outline: 2px solid #4FB3F6; outline-offset: 3px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .fdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #D8BD97; margin-inline-start: 6px; vertical-align: middle; box-shadow: 0 0 0 3px rgba(216,189,151,.22); cursor: help; }
+
+/* كلمات الإعلان المفتاحية */
+.kwadd { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 12.5px; font-weight: 600; padding: 4px 12px; min-height: 30px; border-radius: 99px; border: 1.5px dashed #D8BD97; background: transparent; color: var(--fg); cursor: pointer; transition: background .16s, transform .16s; }
+.kwadd:hover:not(:disabled) { background: rgba(216,189,151,.16); transform: translateY(-1px); }
+.kwadd:disabled { opacity: .5; cursor: progress; }
+.kwm { padding: 14px 16px; border-radius: 20px; }
+.kwm summary { display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; }
+.kwm summary::-webkit-details-marker { display: none; }
+.kwm summary > span { flex: 1; display: flex; flex-direction: column; font-weight: 600; }
+.kwm summary svg { transform: rotate(90deg); transition: transform .24s; }
+.kwm[open] summary svg { transform: rotate(-90deg); }
+.kwscore { font-size: 26px; color: #C9A24B; }
+.mob.kwm { display: block !important; }
+@media (min-width: 681px) { .mob.kwm { display: none !important; } }

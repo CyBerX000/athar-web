@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { FlowTop, Icon, Toast } from "./ui";
@@ -7,7 +7,7 @@ import { CvDoc, LetterDoc } from "./Docs";
 import Download from "./Download";
 import { Empty, Loading } from "./Review";
 import { debouncer, getPkg, updatePkg } from "@/lib/db";
-import { ACCENTS, TEMPLATES } from "@/lib/cv";
+import { ACCENTS, TEMPLATES, atsScore, matchKeywords } from "@/lib/cv";
 import type { ChatMsg, Lang, Pkg } from "@/lib/types";
 
 type Tab = "cv" | "letter";
@@ -42,6 +42,20 @@ export default function Result({ id }: { id: string }) {
     });
   }, [id, router]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [pkg?.chats, tab]);
+
+  // نسبة ATS تُحسب مباشرة من السيرة والملخص الحاليين، فتتحدث مع كل تعديل
+  const kw = useMemo(() => {
+    const keys = pkg?.job_ad?.keywords || [];
+    if (!pkg || !keys.length) return null;
+    const m = matchKeywords(pkg.cv, keys, pkg.docs);
+    return { ...m, total: keys.length, score: atsScore(pkg.cv, keys, pkg.docs) as number };
+  }, [pkg]);
+  useEffect(() => {
+    if (pkg && kw && kw.score !== pkg.ats) {
+      setPkg({ ...pkg, ats: kw.score });
+      updatePkg(id, { ats: kw.score }).catch(() => {});
+    }
+  }, [kw, pkg, id]);
 
   if (missing) return <Empty />;
   if (!pkg || !pkg.docs) return <Loading />;
@@ -97,6 +111,31 @@ export default function Result({ id }: { id: string }) {
     } finally { setSending(false); }
   }
 
+  const addKeyword = (k: string) => send(`أضف «${k}» لسيرتي إن كانت تنطبق عليّ، في المكان المناسب`);
+  const kwChips = kw && (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {kw.miss.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <small className="mut">ناقصة · اضغط لإضافتها إن كانت تنطبق عليك</small>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {kw.miss.map((k) => (
+              <button key={k} type="button" className="kwadd" disabled={sending} onClick={() => addKeyword(k)} aria-label={`أضف ${k} لسيرتي`}>
+                <Icon name="plus" size={14} stroke={2.2} />{k}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {kw.hit.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <small className="mut">موجودة في سيرتك</small>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{kw.hit.map((k) => <span key={k} className="chip ok"><span aria-hidden="true">✓ </span>{k}</span>)}</div>
+        </div>
+      )}
+    </div>
+  );
+  const kwHint = kw ? (kw.miss.length ? `ينقصك ${kw.miss.length} من ${kw.total} كلمات مفتاحية في الإعلان. أضف ما ينطبق عليك فقط.` : "سيرتك تحتوي كل الكلمات المفتاحية في الإعلان.") : "";
+
   const finish = () => { if (!pkg!.downloaded) setAsk(true); else goProfile(); };
   const goProfile = () => router.push(`/profile?saved=${id}`);
   const markDownloaded = () => { if (!pkg!.downloaded) { setPkg({ ...pkg!, downloaded: true }); updatePkg(id, { downloaded: true }).catch(() => {}); } };
@@ -118,8 +157,13 @@ export default function Result({ id }: { id: string }) {
               <h1 style={{ margin: 0, fontSize: "clamp(24px,3.2vw,32px)", fontWeight: 600 }}>{hasAd ? "سيرتك ورسالتك جاهزتان" : "سيرتك جاهزة"}</h1>
               <p className="mut" style={{ margin: "6px 0 0" }}>اكتب أي تعديل تحت التاب، ويتحدّث الملف أمامك.</p>
             </div>
-            {pkg.ats != null && <div className="mob" style={{ alignItems: "center", gap: 8 }}><b style={{ fontSize: 24, color: "#C9A24B" }}>{pkg.ats}</b><small className="mut">توافق ATS</small></div>}
           </div>
+          {kw && (
+            <details className="mob vc kwm">
+              <summary><b className="kwscore">{kw.score}%</b><span>توافق ATS<small className="mut">{kw.miss.length ? ` · ينقصك ${kw.miss.length} كلمات` : " · مكتملة"}</small></span><Icon name="back" size={18} /></summary>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 12 }}><small className="mut" style={{ lineHeight: 1.7 }}>{kwHint}</small>{kwChips}</div>
+            </details>
+          )}
 
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
             <div className="seg" role="tablist" aria-label="الملف" style={{ minWidth: 240 }}>
@@ -183,17 +227,18 @@ export default function Result({ id }: { id: string }) {
         </div>
 
         <aside className="dsk" style={{ display: "flex", flexDirection: "column", gap: 16, position: "sticky", top: 100 }}>
-          {pkg.ats != null && (
+          {kw && (
             <div className="vel cd" style={{ padding: 24, display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}><b style={{ fontSize: 44, color: "#C9A24B", lineHeight: 1 }}>{pkg.ats}%</b><span className="mut">توافق ATS</span></div>
-              <small className="mut">{pkg.ats >= 75 ? "سيرتك تطابق أغلب متطلبات الإعلان." : "سيرتك مقروءة لأنظمة الفرز. أضف من المهارات المقترحة لرفع التوافق."}</small>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}><b key={kw.score} style={{ fontSize: 44, color: "#C9A24B", lineHeight: 1, animation: "pop .4s both" }}>{kw.score}%</b><span className="mut">توافق ATS</span></div>
+              <div style={{ height: 6, borderRadius: 99, background: "rgba(255,255,255,.12)", overflow: "hidden" }}><div style={{ height: "100%", width: `${kw.score}%`, background: "#C9A24B", transition: "width .4s cubic-bezier(.2,.8,.2,1)" }} /></div>
+              <small className="mut" style={{ lineHeight: 1.7 }}>{kwHint}</small>
             </div>
           )}
-          {hasAd && (
+          {kw && (
             <div className="vc cd" style={{ padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
-              <b style={{ fontWeight: 600 }}>ما خصّصناه للإعلان</b>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{(pkg.job_ad!.keywords || []).slice(0, 8).map((k) => <span key={k} className="chip">{k}</span>)}</div>
-              <small className="mut" style={{ lineHeight: 1.7 }}>رتّبنا خبراتك وصياغتها لتطابق متطلبات {pkg.job_ad!.title || "الوظيفة"}{pkg.job_ad!.org ? ` في ${pkg.job_ad!.org}` : ""}.</small>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b style={{ fontWeight: 600 }}>كلمات الإعلان</b><span className="chip">{kw.hit.length}/{kw.total}</span></div>
+              {kwChips}
+              <small className="mut" style={{ lineHeight: 1.7, borderTop: "1px solid var(--line)", paddingTop: 10 }}>النسبة تقدير لتطابق سيرتك مع كلمات {pkg.job_ad!.title ? `إعلان ${pkg.job_ad!.title}` : "الإعلان"}، لأن كل جهة تستخدم نظام فرز مختلفاً.</small>
             </div>
           )}
           <div className="vc cd" style={{ padding: 22, display: "flex", flexDirection: "column", gap: 10 }}>

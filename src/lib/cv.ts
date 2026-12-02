@@ -1,4 +1,4 @@
-import type { Bi, CvData, Review, SectionId, CvData as C } from "./types";
+import type { Bi, CvData, Docs, Review, SectionId, CvData as C } from "./types";
 
 export const bi = (ar = "", en = ""): Bi => ({ ar, en });
 
@@ -37,21 +37,43 @@ export function fillBi(b: Bi): Bi {
 }
 
 /** نص السيرة كاملاً، لحساب التوافق مع كلمات الإعلان */
-export function cvText(cv: CvData): string {
+export function cvText(cv: CvData, docs?: Docs | null): string {
   const parts: string[] = [cv.personal.title.ar, cv.personal.title.en];
+  if (docs) parts.push(docs.summary.ar, docs.summary.en);
   cv.experience.forEach((e) => parts.push(e.title.ar, e.title.en, e.details.ar, e.details.en));
   cv.skills.forEach((s) => parts.push(s.ar, s.en));
   cv.certificates.forEach((c) => parts.push(c.name.ar, c.name.en));
-  cv.projects.forEach((p) => parts.push(p.name.ar, p.desc.ar, p.desc.en));
+  cv.projects.forEach((p) => parts.push(p.name.ar, p.name.en, p.desc.ar, p.desc.en));
   cv.education.forEach((e) => parts.push(e.degree.ar, e.degree.en));
-  return parts.join(" ").toLowerCase();
+  return norm(parts.join(" "));
 }
 
-export function atsScore(cv: CvData, keywords: string[]): number | null {
+/** توحيد الكتابة للمطابقة: الهمزات والتاء المربوطة والألف المقصورة والتشكيل وأل التعريف */
+export function norm(t: string): string {
+  return ` ${t.toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+    .replace(/[^\p{L}\p{N}+#.]+/gu, " ")
+    .replace(/(^|\s)(و?ب?ال|و?لل|و?ك?ال)(?=\p{L}{2})/gu, "$1")
+    .replace(/\s+/g, " ")} `;
+}
+
+/** الكلمات المفتاحية الموجودة والناقصة في السيرة (مع الملخص) */
+export function matchKeywords(cv: CvData, keywords: string[], docs?: Docs | null): { hit: string[]; miss: string[] } {
+  const t = cvText(cv, docs);
+  const hit: string[] = [], miss: string[] = [];
+  for (const k of keywords) {
+    const n = norm(k).trim();
+    (n && t.includes(` ${n}`) ? hit : miss).push(k);
+  }
+  return { hit, miss };
+}
+
+/** 40 للتنسيق المتوافق مع ATS، و60 حسب نسبة الكلمات المفتاحية الموجودة */
+export function atsScore(cv: CvData, keywords: string[], docs?: Docs | null): number | null {
   if (!keywords.length) return null;
-  const t = cvText(cv);
-  const hit = keywords.filter((k) => t.includes(k.toLowerCase())).length;
-  return Math.round(40 + (hit / keywords.length) * 60);
+  const { hit } = matchKeywords(cv, keywords, docs);
+  return Math.round(40 + (hit.length / keywords.length) * 60);
 }
 
 export const ACCENTS = [

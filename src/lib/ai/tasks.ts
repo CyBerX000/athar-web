@@ -1,6 +1,6 @@
 import "server-only";
 import type { Bi, CvData, Docs, JobAd, Lang } from "../types";
-import { bi, emptyCv } from "../cv";
+import { atsScore, bi, emptyCv } from "../cv";
 import { askJSON, type FilePart } from "./llm";
 import * as mock from "./mock";
 
@@ -157,7 +157,8 @@ ${ad ? `## الإعلان:\nالجهة: ${ad.org || "غير مذكورة"}\nال
 لا تكتب التوقيع أو الاسم في الخاتمة، فهو يضاف تلقائياً.`;
   try {
     const { json, provider } = await askJSON<DocsJSON>({ system, prompt, maxTokens: 6000 });
-    return { docs: normalizeDocs(json, base.docs), ats: base.ats, engine: provider };
+    const docs = normalizeDocs(json, base.docs);
+    return { docs, ats: ad ? atsScore(cv, ad.keywords, docs) : null, engine: provider };
   } catch {
     return { ...base, engine: "local" };
   }
@@ -188,6 +189,8 @@ ${LANG_RULES}
 - عدّل فقط ما طلبه المستخدم، وأبقِ الباقي حرفياً.
 - لا تغيّر التصميم أو الألوان أو القوالب (يتولاها الموقع)، ولا تضف جداول أو أعمدة أو رموزاً.
 - إن طلب معلومة غير موجودة (رقم، إنجاز، شهادة)، لا تخترعها: اطلب منه في الرد أن يزودك بها.
+- إن طلب إضافة كلمة مفتاحية من الإعلان: أضفها بنصها كما وردت (نفس الكلمة لأن أنظمة ATS تبحث عنها حرفياً) إلى المهارات، واذكرها أيضاً في نقطة خبرة مناسبة إن كانت تصف عملاً مذكوراً فيها. لا تضف خبرة جديدة.
+- "skills" إن أرسلتها: القائمة الكاملة بعد التعديل (القديمة مع الجديدة)، كل مهارة 5 كلمات بحد أقصى.
 - "reply": جملة أو جملتان بالعربية الفصحى المبسطة، بصيغة المفرد، تشرح ما عدّلته.
 - أعد JSON فقط، وضع فيه الحقول التي تغيّرت فقط.`;
   const prompt = `## السيرة الحالية:\n${JSON.stringify({ title: i.cv.personal.title, experience: i.cv.experience.map((e, n) => ({ index: n, title: e.title, org: e.org, details: e.details })), skills: i.cv.skills })}
@@ -212,7 +215,16 @@ ${i.ad ? `## الإعلان: ${i.ad.title} · ${i.ad.org} · الكلمات: ${i
       out.experience = json.experience.filter((e) => typeof e?.index === "number" && i.cv.experience[e.index!]).slice(0, 10)
         .map((e) => ({ index: e.index!, details: mergeBi(i.cv.experience[e.index!].details, toBi(e.details, 3000)) }));
     }
-    if (Array.isArray(json.skills) && json.skills.length) out.skills = json.skills.slice(0, 40).map((s) => toBi(s, 80)).filter((s) => s.ar || s.en);
+    if (Array.isArray(json.skills) && json.skills.length) {
+      const next = json.skills.slice(0, 40).map((s) => toBi(s, 80)).filter((s) => s.ar || s.en);
+      // إن أعاد النموذج الجديد فقط بدل القائمة الكاملة، ولم يطلب المستخدم حذفاً، نضيفها للقديمة
+      const removing = /(احذف|حذف|شيل|أزل|ازل|remove|delete)/i.test(i.msg);
+      if (!removing && next.length < i.cv.skills.length) {
+        const key = (b: Bi) => (b.ar + "|" + b.en).toLowerCase();
+        const have = new Set(i.cv.skills.map(key));
+        out.skills = [...i.cv.skills, ...next.filter((b) => !have.has(key(b)))];
+      } else out.skills = next;
+    }
     return out;
   } catch {
     return null;

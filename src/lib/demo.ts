@@ -64,7 +64,7 @@ const SAMPLE_CV: CvData = {
 
 export function seed() {
   const ad = parseAd("محاسب أول\nشركة النخبة للاستثمار\n- خبرة 3 سنوات في المحاسبة المالية\n- إجادة Excel وSAP\n- معرفة بمعايير IFRS\n- إعداد التقارير المالية الشهرية", "شركة النخبة للاستثمار", "محاسب أول");
-  ad.keywords = ["المحاسبة المالية", "Excel", "SAP", "IFRS", "التقارير المالية", "مطابقة الحسابات", "الميزانيات"];
+  ad.keywords = ["المحاسبة المالية", "Excel", "SAP", "IFRS", "التقارير المالية", "مطابقة الحسابات", "الميزانيات", "Power BI", "التدقيق الداخلي", "الزكاة والضريبة"];
   const { docs, ats } = generate(SAMPLE_CV, ad);
   const ok = { personal: true, edu: true, exp: true, skills: true, certs: true, proj: false };
   const pkg = newPkg({ entry: "ad", job_ad: ad, cv: SAMPLE_CV, docs, ats, status: "ready", review: { ...emptyReview(), ok, skipped: { proj: true }, trOk: true } });
