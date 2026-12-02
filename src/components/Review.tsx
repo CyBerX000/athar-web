@@ -73,6 +73,7 @@ export default function Review({ id }: { id: string }) {
       const cv: CvData = { ...pkg!.cv, projects: R.skipped.proj ? [] : pkg!.cv.projects, certificates: R.skipped.certs ? [] : pkg!.cv.certificates };
       const res = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cv, ad: pkg!.job_ad }) });
       const out = await res.json();
+      if (!res.ok) { setToast(out.message || "ما قدرنا ننشئ ملفاتك. أعد المحاولة."); setBusy(false); return; }
       await updatePkg(id, { cv: out.cv, docs: out.docs, ats: out.ats, status: "ready", review: R });
       await saveProfileCv(out.cv).catch(() => {});
       router.push(`/result/${id}`);
@@ -90,14 +91,15 @@ export default function Review({ id }: { id: string }) {
     return ["جاهز للتأكيد", ""];
   };
 
-  const inp = (label: string, value: string, on: (v: string) => void, o: { ltr?: boolean; area?: boolean; ph?: string; wd?: boolean } = {}) => (
-    <label className={`lb${o.area || o.wd ? " wd" : ""}`}>{label}
+  const flagDot = (fk?: string) => (fk && R.flags[fk] ? <span role="img" aria-label={`يحتاج تحقق: ${R.flags[fk]}`} title={R.flags[fk]} className="fdot" /> : null);
+  const inp = (label: string, value: string, on: (v: string) => void, o: { ltr?: boolean; area?: boolean; ph?: string; wd?: boolean; fk?: string } = {}) => (
+    <label className={`lb${o.area || o.wd ? " wd" : ""}`}><span>{label}{flagDot(o.fk)}</span>
       {o.area ? <textarea className="fd" rows={3} value={value} placeholder={o.ph} onChange={(e) => on(e.target.value)} style={{ minHeight: 96, paddingTop: 12, lineHeight: 1.7, resize: "vertical" }} />
         : <input className={`fd${o.ltr ? " ltr" : ""}`} value={value} placeholder={o.ph} onChange={(e) => on(e.target.value)} dir={src === "en" && !o.ltr ? "ltr" : undefined} />}
     </label>
   );
-  const ro = (label: string, value: string) => (
-    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}><small className="mut" style={{ fontSize: 13 }}>{label}</small><span style={{ fontWeight: 500, whiteSpace: "pre-line", direction: src === "en" ? "ltr" : undefined, textAlign: "start" }}>{value || <span className="mut">—</span>}</span></div>
+  const ro = (label: string, value: string, fk?: string) => (
+    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}><small className="mut" style={{ fontSize: 13 }}>{label}{flagDot(fk)}</small><span style={{ fontWeight: 500, whiteSpace: "pre-line", direction: src === "en" ? "ltr" : undefined, textAlign: "start" }}>{value || <span className="mut">—</span>}</span></div>
   );
 
   function setList(key: ListKey, i: number, f: string, v: string | boolean) {
@@ -119,14 +121,14 @@ export default function Review({ id }: { id: string }) {
         <>
           <div className="g2">
             {ed ? <>
-              {inp("الاسم الكامل", P.name[src], (v) => setP("name", v))}
-              {inp("المسمى المهني", P.title[src], (v) => setP("title", v))}
-              {inp("البريد الإلكتروني", P.email, (v) => setP("email", v), { ltr: true })}
-              {inp("رقم الجوال", P.phone, (v) => setP("phone", v), { ltr: true })}
-              {inp("المدينة", P.city[src], (v) => setP("city", v))}
-              {inp("LinkedIn", P.linkedin, (v) => setP("linkedin", v), { ltr: true })}
+              {inp("الاسم الكامل", P.name[src], (v) => setP("name", v), { fk: "personal.name" })}
+              {inp("المسمى المهني", P.title[src], (v) => setP("title", v), { fk: "personal.title" })}
+              {inp("البريد الإلكتروني", P.email, (v) => setP("email", v), { ltr: true, fk: "personal.email" })}
+              {inp("رقم الجوال", P.phone, (v) => setP("phone", v), { ltr: true, fk: "personal.phone" })}
+              {inp("المدينة", P.city[src], (v) => setP("city", v), { fk: "personal.city" })}
+              {inp("LinkedIn", P.linkedin, (v) => setP("linkedin", v), { ltr: true, fk: "personal.linkedin" })}
             </> : <>
-              {ro("الاسم الكامل", P.name[src])}{ro("المسمى المهني", P.title[src])}{ro("البريد الإلكتروني", P.email)}{ro("رقم الجوال", P.phone)}{ro("المدينة", P.city[src])}{ro("LinkedIn", P.linkedin)}
+              {ro("الاسم الكامل", P.name[src], "personal.name")}{ro("المسمى المهني", P.title[src], "personal.title")}{ro("البريد الإلكتروني", P.email, "personal.email")}{ro("رقم الجوال", P.phone, "personal.phone")}{ro("المدينة", P.city[src], "personal.city")}{ro("LinkedIn", P.linkedin, "personal.linkedin")}
             </>}
           </div>
           {others.length > 0 && (
@@ -186,29 +188,29 @@ export default function Review({ id }: { id: string }) {
         </div>
         <div className="g2">
           {s === "edu" && (ed ? <>
-            {inp("الدرجة والتخصص", v(it, "degree"), (x) => setList(L.key, i, "degree", x), { ph: "مثل: بكالوريوس في المحاسبة" })}
-            {inp("الجامعة", v(it, "school"), (x) => setList(L.key, i, "school", x), { ph: "اسم الجامعة أو المعهد" })}
-            {inp("سنة التخرج", v(it, "year"), (x) => setList(L.key, i, "year", x), { ltr: true, ph: "مثل: 2025" })}
-          </> : <>{ro("الدرجة والتخصص", v(it, "degree"))}{ro("الجامعة", v(it, "school"))}{ro("سنة التخرج", v(it, "year"))}</>)}
+            {inp("الدرجة والتخصص", v(it, "degree"), (x) => setList(L.key, i, "degree", x), { fk: `${s}.${i}.degree`,  ph: "مثل: بكالوريوس في المحاسبة" })}
+            {inp("الجامعة", v(it, "school"), (x) => setList(L.key, i, "school", x), { fk: `${s}.${i}.school`,  ph: "اسم الجامعة أو المعهد" })}
+            {inp("سنة التخرج", v(it, "year"), (x) => setList(L.key, i, "year", x), { fk: `${s}.${i}.year`,  ltr: true, ph: "مثل: 2025" })}
+          </> : <>{ro("الدرجة والتخصص", v(it, "degree"), `${s}.${i}.degree`)}{ro("الجامعة", v(it, "school"), `${s}.${i}.school`)}{ro("سنة التخرج", v(it, "year"), `${s}.${i}.year`)}</>)}
           {s === "exp" && (ed ? <>
-            {inp("المسمى الوظيفي", v(it, "title"), (x) => setList(L.key, i, "title", x), { ph: "منصبك" })}
-            {inp("الجهة", v(it, "org"), (x) => setList(L.key, i, "org", x), { ph: "اسم الجهة" })}
-            {inp("من", v(it, "from"), (x) => setList(L.key, i, "from", x))}
-            {it.current ? <label className="lb">إلى<span className="fd" style={{ display: "flex", alignItems: "center" }}>حالياً</span></label> : inp("إلى", v(it, "to"), (x) => setList(L.key, i, "to", x))}
+            {inp("المسمى الوظيفي", v(it, "title"), (x) => setList(L.key, i, "title", x), { fk: `${s}.${i}.title`,  ph: "منصبك" })}
+            {inp("الجهة", v(it, "org"), (x) => setList(L.key, i, "org", x), { fk: `${s}.${i}.org`,  ph: "اسم الجهة" })}
+            {inp("من", v(it, "from"), (x) => setList(L.key, i, "from", x), { fk: `${s}.${i}.from` })}
+            {it.current ? <label className="lb">إلى<span className="fd" style={{ display: "flex", alignItems: "center" }}>حالياً</span></label> : inp("إلى", v(it, "to"), (x) => setList(L.key, i, "to", x), { fk: `${s}.${i}.to` })}
             <label className="wd" style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, cursor: "pointer" }}><input type="checkbox" checked={!!it.current} onChange={(e) => setList(L.key, i, "current", e.target.checked)} style={{ width: 20, height: 20, accentColor: "#4FB3F6" }} />أعمل هنا حالياً</label>
-            {inp("المهام والإنجازات", v(it, "details"), (x) => setList(L.key, i, "details", x), { area: true, ph: "ما قمت به ونتائجه" })}
-          </> : <>{ro("المسمى الوظيفي", v(it, "title"))}{ro("الجهة", v(it, "org"))}{ro("الفترة", [v(it, "from"), it.current ? "حالياً" : v(it, "to")].filter(Boolean).join(" – "))}<div className="wd">{ro("المهام والإنجازات", v(it, "details"))}</div></>)}
+            {inp("المهام والإنجازات", v(it, "details"), (x) => setList(L.key, i, "details", x), { fk: `${s}.${i}.details`,  area: true, ph: "ما قمت به ونتائجه" })}
+          </> : <>{ro("المسمى الوظيفي", v(it, "title"), `${s}.${i}.title`)}{ro("الجهة", v(it, "org"), `${s}.${i}.org`)}{ro("الفترة", [v(it, "from"), it.current ? "حالياً" : v(it, "to")].filter(Boolean).join(" – "), R.flags[`${s}.${i}.from`] ? `${s}.${i}.from` : `${s}.${i}.to`)}<div className="wd">{ro("المهام والإنجازات", v(it, "details"), `${s}.${i}.details`)}</div></>)}
           {s === "certs" && (ed ? <>
-            {inp("اسم الشهادة", v(it, "name"), (x) => setList(L.key, i, "name", x), { ph: "مثل: PMP" })}
-            {inp("الجهة المانحة", v(it, "issuer"), (x) => setList(L.key, i, "issuer", x), { ph: "من أصدرها" })}
-            {inp("تاريخ الحصول", v(it, "date"), (x) => setList(L.key, i, "date", x), { ph: "الشهر والسنة" })}
-            {inp("رابط التحقق", v(it, "url"), (x) => setList(L.key, i, "url", x), { ltr: true, ph: "https://" })}
-          </> : <>{ro("اسم الشهادة", v(it, "name"))}{ro("الجهة المانحة", v(it, "issuer"))}{ro("تاريخ الحصول", v(it, "date"))}</>)}
+            {inp("اسم الشهادة", v(it, "name"), (x) => setList(L.key, i, "name", x), { fk: `${s}.${i}.name`,  ph: "مثل: PMP" })}
+            {inp("الجهة المانحة", v(it, "issuer"), (x) => setList(L.key, i, "issuer", x), { fk: `${s}.${i}.issuer`,  ph: "من أصدرها" })}
+            {inp("تاريخ الحصول", v(it, "date"), (x) => setList(L.key, i, "date", x), { fk: `${s}.${i}.date`,  ph: "الشهر والسنة" })}
+            {inp("رابط التحقق", v(it, "url"), (x) => setList(L.key, i, "url", x), { fk: `${s}.${i}.url`,  ltr: true, ph: "https://" })}
+          </> : <>{ro("اسم الشهادة", v(it, "name"), `${s}.${i}.name`)}{ro("الجهة المانحة", v(it, "issuer"), `${s}.${i}.issuer`)}{ro("تاريخ الحصول", v(it, "date"), `${s}.${i}.date`)}</>)}
           {s === "proj" && (ed ? <>
-            {inp("اسم المشروع", v(it, "name"), (x) => setList(L.key, i, "name", x), { ph: "عنوان قصير" })}
-            {inp("دورك فيه", v(it, "role"), (x) => setList(L.key, i, "role", x), { ph: "مثل: مصمم، قائد الفريق" })}
-            {inp("الرابط (اختياري)", v(it, "url"), (x) => setList(L.key, i, "url", x), { ltr: true, wd: true, ph: "https://" })}
-            {inp("وصف مختصر", v(it, "desc"), (x) => setList(L.key, i, "desc", x), { area: true, ph: "ما المشروع، وماذا أنجزت فيه" })}
+            {inp("اسم المشروع", v(it, "name"), (x) => setList(L.key, i, "name", x), { fk: `${s}.${i}.name`,  ph: "عنوان قصير" })}
+            {inp("دورك فيه", v(it, "role"), (x) => setList(L.key, i, "role", x), { fk: `${s}.${i}.role`,  ph: "مثل: مصمم، قائد الفريق" })}
+            {inp("الرابط (اختياري)", v(it, "url"), (x) => setList(L.key, i, "url", x), { fk: `${s}.${i}.url`,  ltr: true, wd: true, ph: "https://" })}
+            {inp("وصف مختصر", v(it, "desc"), (x) => setList(L.key, i, "desc", x), { fk: `${s}.${i}.desc`,  area: true, ph: "ما المشروع، وماذا أنجزت فيه" })}
             <div className="wd lb">ملف المشروع (اختياري)
               <label className="dz" style={{ padding: 14, display: "flex", alignItems: "center", gap: 12, cursor: "pointer" }}>
                 <Icon name="up" size={20} />
@@ -217,7 +219,7 @@ export default function Review({ id }: { id: string }) {
                 <input type="file" className="sr" accept="image/*,.pdf,.ppt,.pptx,.key" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { const p = await upload(f, "proj"); setList(L.key, i, "file", p); setToast("أُرفق الملف."); } catch { setToast("تعذّر رفع الملف."); } }} />
               </label>
             </div>
-          </> : <>{ro("اسم المشروع", v(it, "name"))}{ro("دورك فيه", v(it, "role"))}<div className="wd">{ro("وصف مختصر", v(it, "desc"))}</div></>)}
+          </> : <>{ro("اسم المشروع", v(it, "name"), `${s}.${i}.name`)}{ro("دورك فيه", v(it, "role"), `${s}.${i}.role`)}<div className="wd">{ro("وصف مختصر", v(it, "desc"), `${s}.${i}.desc`)}</div></>)}
         </div>
       </div>
     ));
@@ -261,6 +263,15 @@ export default function Review({ id }: { id: string }) {
             <small className="mut" style={{ width: "100%" }}>{view === "src" ? "راجع نسخة ملفك كاملة" : "تأكد من الحقول الحساسة فقط"}</small>
           </div>
 
+          {R.flags._unread && (
+            <div role="status" className="vc" style={{ padding: "14px 18px", display: "flex", gap: 12, alignItems: "flex-start", border: "1.5px solid rgba(216,189,151,.6)" }}>
+              <span style={{ color: "#D8BD97", flex: "none" }}><Icon name="info" /></span>
+              <span style={{ lineHeight: 1.7, fontSize: 14.5 }}>ما قدرنا نقرأ ملفك تلقائياً الآن لأن الذكاء الاصطناعي مشغول. عبّئ بياناتك هنا بالضغط على «تعديل» في كل قسم، أو ارجع بعد دقائق وارفع الملف من جديد.</span>
+            </div>
+          )}
+          {Object.keys(R.flags).some((k) => k !== "_unread") && !R.flags._unread && (
+            <p className="mut" style={{ margin: 0, fontSize: 14, display: "flex", alignItems: "center", gap: 8 }}><span className="fdot" aria-hidden="true" />حقول لم يتأكد منها الذكاء الاصطناعي. مرّر عليها لترى السبب، وصحّحها إن لزم.</p>
+          )}
           {view === "src" && pkg.job_ad && <AdCard ad={pkg.job_ad} editing={!!editing.ad} toggle={() => setEditing((e) => ({ ...e, ad: !e.ad }))} onChange={(a) => patch({ job_ad: a })} />}
 
           {view === "src" && SECTIONS.map(({ id: s, title }) => {
@@ -349,7 +360,7 @@ export default function Review({ id }: { id: string }) {
       <div className="actbar">
         <div className="wrap">
           <span className="mut" style={{ fontSize: 14 }}>{allDone ? "راجعت كل شيء، ملفاتك جاهزة للإنشاء." : `أكّدت ${doneCount} من 7. أكّد الباقي لتتابع.`}</span>
-          <button className="bt b1" onClick={create} disabled={busy} style={{ minWidth: 200, opacity: allDone ? 1 : 0.7 }}>{busy ? "ننشئ ملفاتك…" : pkg.entry === "ad" || pkg.job_ad ? "أنشئ سيرتي ورسالتي" : "أنشئ سيرتي"}</button>
+          <button className="bt b1" onClick={create} disabled={busy} style={{ minWidth: 200, opacity: allDone ? 1 : 0.7 }}>{busy ? "نكتب سيرتك ورسالتك…" : pkg.entry === "ad" || pkg.job_ad ? "أنشئ سيرتي ورسالتي" : "أنشئ سيرتي"}</button>
         </div>
       </div>
       {toast && <Toast msg={toast} onDone={() => setToast("")} />}

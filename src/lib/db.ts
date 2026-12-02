@@ -44,9 +44,9 @@ export async function getPkg(id: string): Promise<Pkg | null> {
   return (data as Pkg) || null;
 }
 
-export async function createPkg(entry: Entry, cv: CvData | null, job_ad: JobAd | null, source_path: string | null, src_lang: "ar" | "en"): Promise<Pkg> {
+export async function createPkg(entry: Entry, cv: CvData | null, job_ad: JobAd | null, source_path: string | null, src_lang: "ar" | "en", flags: Record<string, string> = {}): Promise<Pkg> {
   if (demo.active()) {
-    const pkg = demo.newPkg({ entry, job_ad, source_path, src_lang, cv: cv || emptyCv(), review: emptyReview(), status: "review" });
+    const pkg = demo.newPkg({ entry, job_ad, source_path, src_lang, cv: cv || emptyCv(), review: { ...emptyReview(), flags }, status: "review" });
     demo.edit((s) => { s.packages.push(pkg); });
     return pkg;
   }
@@ -54,7 +54,7 @@ export async function createPkg(entry: Entry, cv: CvData | null, job_ad: JobAd |
   if (!u) throw new Error("not signed in");
   const { data, error } = await sb()
     .from("packages")
-    .insert({ user_id: u.id, entry, job_ad, source_path, src_lang, cv: cv || emptyCv(), review: emptyReview(), status: "review" })
+    .insert({ user_id: u.id, entry, job_ad, source_path, src_lang, cv: cv || emptyCv(), review: { ...emptyReview(), flags }, status: "review" })
     .select("*")
     .single();
   if (error) throw error;

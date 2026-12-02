@@ -1,0 +1,222 @@
+import "server-only";
+import type { Bi, CvData, Docs, JobAd, Lang } from "../types";
+import { bi, emptyCv } from "../cv";
+import { askJSON, type FilePart } from "./llm";
+import * as mock from "./mock";
+
+/* ---------- أدوات ---------- */
+
+const str = (v: unknown, max = 2000) => (typeof v === "string" ? v.trim().slice(0, max) : typeof v === "number" ? String(v) : "");
+const toBi = (v: unknown, max = 2000): Bi => {
+  if (v && typeof v === "object") { const o = v as Record<string, unknown>; return { ar: str(o.ar, max), en: str(o.en, max) }; }
+  const s = str(v, max);
+  return /[؀-ۿ]/.test(s) ? { ar: s, en: "" } : { ar: "", en: s };
+};
+const arr = (v: unknown, cap = 30): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object").slice(0, cap) : []);
+
+/** يحوّل رد النموذج إلى CvData سليم مهما كان شكله */
+export function normalizeCv(raw: unknown, keep?: CvData): CvData {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const p = (r.personal && typeof r.personal === "object" ? r.personal : {}) as Record<string, unknown>;
+  const base = emptyCv();
+  const cv: CvData = {
+    personal: { name: toBi(p.name, 120), title: toBi(p.title, 160), email: str(p.email, 160), phone: str(p.phone, 60), city: toBi(p.city, 120), linkedin: str(p.linkedin, 300) },
+    links: keep?.links || base.links,
+    education: arr(r.education).map((e) => ({ degree: toBi(e.degree, 200), school: toBi(e.school, 200), year: str(e.year, 30) })),
+    experience: arr(r.experience).map((e) => ({ title: toBi(e.title, 160), org: toBi(e.org, 160), from: str(e.from, 40), to: str(e.to, 40), current: e.current === true || e.current === "true", details: toBi(e.details, 3000) })),
+    skills: (Array.isArray(r.skills) ? r.skills : []).slice(0, 40).map((s) => toBi(s, 80)).filter((s) => s.ar || s.en),
+    certificates: arr(r.certificates).map((c) => ({ name: toBi(c.name, 200), issuer: toBi(c.issuer, 200), date: str(c.date, 40), url: str(c.url, 300) })),
+    projects: arr(r.projects).map((x, i) => ({ name: toBi(x.name, 200), role: toBi(x.role, 120), url: str(x.url, 300), desc: toBi(x.desc, 1500), file: keep?.projects[i]?.file || "" })),
+  };
+  return cv;
+}
+
+const LANG_RULES = `
+- العربية: فصحى مهنية مبسطة وواضحة، بدون تكلّف أو سجع، وبصيغة المتكلم في الرسالة.
+- الإنجليزية: صياغة مهنية طبيعية كما يكتبها محترف، لا ترجمة حرفية. استخدم أفعال إنجاز قوية (Led, Built, Reduced…).
+- الأسماء الشخصية: انقلها صوتياً بالطريقة الشائعة (مثل: Mohammed، Alotaibi)، والجهات المعروفة باسمها الرسمي إن كان معروفاً.
+- لا تخترع أي معلومة أو رقم أو تاريخ أو شهادة غير موجودة في المدخلات.`;
+
+/* ---------- 1) قراءة السيرة والإعلان ---------- */
+
+export type ExtractIn = {
+  cv: CvData;                // ما عبّأه المستخدم في النموذج (قد يكون فارغاً عند الرفع)
+  fileText?: string;         // نص مستخرج من PDF أو Word
+  file?: FilePart;           // ملف PDF ممسوح ضوئياً يقرؤه Gemini مباشرة
+  adText?: string;
+  adImage?: FilePart;
+  org?: string;
+  title?: string;
+};
+export type ExtractOut = { cv: CvData; ad: JobAd | null; srcLang: Lang; flags: Record<string, string>; engine: string };
+
+type ExtractJSON = { src_lang?: string; cv?: unknown; flags?: { path?: string; why?: string }[]; ad?: { org?: string; title?: string; requirements?: unknown; keywords?: unknown; text?: string; lang?: string } | null };
+
+export async function extract(i: ExtractIn): Promise<ExtractOut> {
+  const hasAd = !!(i.adText?.trim() || i.adImage);
+  const files: FilePart[] = [];
+  if (i.file) files.push(i.file);
+  if (i.adImage) files.push(i.adImage);
+  const formFilled = !!(i.cv.personal.name.ar || i.cv.personal.name.en);
+
+  const system = `أنت خبير توظيف وكاتب سير ذاتية متوافقة مع أنظمة ATS في السوق الخليجي. مهمتك استخراج بيانات السيرة وتنظيمها بدقة، وكتابة كل حقل باللغتين العربية والإنجليزية.
+${LANG_RULES}
+- أعد JSON فقط بالشكل المطلوب، بدون أي نص خارجه.`;
+
+  const prompt = `${formFilled ? `## بيانات عبّأها المستخدم بنفسه (اعتمدها كما هي، وصحّح الإملاء فقط، وأكمل اللغة الأخرى):\n${JSON.stringify(stripLinks(i.cv))}\n` : ""}
+${i.fileText ? `## نص ملف السيرة المرفوع:\n"""\n${i.fileText.slice(0, 24000)}\n"""\n` : ""}${i.file ? "## ملف السيرة مرفق (PDF).\n" : ""}
+${hasAd ? `## إعلان الوظيفة${i.adImage ? " (صورته مرفقة" + (i.file ? "، وهي الملف الأخير" : "") + ")" : ""}:\n${i.adText ? `"""\n${i.adText.slice(0, 8000)}\n"""` : ""}\nالجهة كما كتبها المستخدم: ${i.org || "غير محددة"} · المسمى: ${i.title || "غير محدد"}\n` : "لا يوجد إعلان وظيفة.\n"}
+## المطلوب: JSON بهذا الشكل بالضبط
+{
+  "src_lang": "ar أو en (لغة السيرة الأصلية)",
+  "cv": {
+    "personal": {"name":{"ar":"","en":""},"title":{"ar":"","en":""},"email":"","phone":"","city":{"ar":"","en":""},"linkedin":""},
+    "education": [{"degree":{"ar":"الدرجة والتخصص","en":""},"school":{"ar":"","en":""},"year":"سنة التخرج"}],
+    "experience": [{"title":{"ar":"","en":""},"org":{"ar":"","en":""},"from":"الشهر والسنة كما في الأصل","to":"","current":false,"details":{"ar":"كل مهمة أو إنجاز في سطر منفصل","en":"one line per bullet"}}],
+    "skills": [{"ar":"","en":""}],
+    "certificates": [{"name":{"ar":"","en":""},"issuer":{"ar":"","en":""},"date":"","url":""}],
+    "projects": [{"name":{"ar":"","en":""},"role":{"ar":"","en":""},"url":"","desc":{"ar":"","en":""}}]
+  },
+  "flags": [{"path":"المسار بالبادئات: personal.<الحقل> أو edu.<رقم>.<الحقل> أو exp.<رقم>.<الحقل> أو certs.<رقم>.<الحقل> أو proj.<رقم>.<الحقل>، مثل personal.phone أو exp.0.from","why":"سبب الشك باختصار بالعربية"}],
+  "ad": ${hasAd ? `{"org":"اسم الجهة","title":"المسمى الوظيفي","requirements":["أهم 4-8 متطلبات بصياغة قصيرة"],"keywords":["8-15 كلمة مفتاحية للفرز ATS: مهارات وأدوات ومؤهلات، بلغة الإعلان"],"text":"نص الإعلان كما قرأته (إن كان من صورة)","lang":"ar أو en"}` : "null"}
+}
+قواعد: الخبرات من الأحدث للأقدم. كل مهارة 5 كلمات بحد أقصى. ضع في flags فقط ما لم تكن متأكداً منه (تاريخ ناقص، رقم غير واضح، اسم جهة غامض). اترك الحقل فارغاً "" إن لم يوجد.`;
+
+  try {
+    const { json, provider } = await askJSON<ExtractJSON>({ system, prompt, files, maxTokens: 12000 });
+    const cv = normalizeCv(json.cv, i.cv);
+    if (formFilled) mergeForm(cv, i.cv);
+    const srcLang: Lang = json.src_lang === "en" ? "en" : json.src_lang === "ar" ? "ar" : /[؀-ۿ]/.test(JSON.stringify(i.cv) + (i.fileText || "")) ? "ar" : "en";
+    const flags: Record<string, string> = {};
+    for (const f of Array.isArray(json.flags) ? json.flags.slice(0, 20) : []) if (f?.path) flags[str(f.path, 60)] = str(f.why, 160) || "تحقق من هذا الحقل";
+    let ad: JobAd | null = null;
+    if (hasAd && json.ad) {
+      const a = json.ad;
+      ad = {
+        text: i.adText?.trim() || str(a.text, 8000), imagePath: null,
+        org: i.org?.trim() || str(a.org, 160), title: i.title?.trim() || str(a.title, 160),
+        requirements: (Array.isArray(a.requirements) ? a.requirements : []).map((x) => str(x, 200)).filter(Boolean).slice(0, 10),
+        keywords: (Array.isArray(a.keywords) ? a.keywords : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 15),
+        lang: a.lang === "en" ? "en" : "ar",
+      };
+    } else if (hasAd) ad = mock.parseAd(i.adText || "", i.org, i.title);
+    return { cv, ad, srcLang, flags, engine: provider };
+  } catch (e) {
+    if ((e as Error).message !== "ai-unavailable" && !(e instanceof SyntaxError)) console.error("[ai] extract", e);
+    // المحرك المحلي: يحافظ على بيانات النموذج، ويحلل الإعلان بالقواعد
+    const ad = i.adText?.trim() ? mock.parseAd(i.adText, i.org, i.title) : i.org || i.title ? mock.parseAd("", i.org, i.title) : null;
+    const srcLang: Lang = /[؀-ۿ]/.test(JSON.stringify(i.cv)) || !formFilled ? "ar" : "en";
+    return { cv: mock.bilingual(i.cv), ad, srcLang, flags: {}, engine: "local" };
+  }
+}
+
+function stripLinks(cv: CvData) { const { links: _l, ...rest } = cv; void _l; return rest; }
+
+/** ما كتبه المستخدم بيده في لغة المصدر يبقى كما هو */
+function mergeForm(out: CvData, form: CvData) {
+  const keep = (o: Bi, f: Bi) => { if (f.ar) o.ar = f.ar; if (f.en) o.en = f.en; };
+  keep(out.personal.name, form.personal.name); keep(out.personal.title, form.personal.title); keep(out.personal.city, form.personal.city);
+  out.personal.email = form.personal.email || out.personal.email; out.personal.phone = form.personal.phone || out.personal.phone; out.personal.linkedin = form.personal.linkedin || out.personal.linkedin;
+  if (out.experience.length < form.experience.length) out.experience = mock.bilingual(form).experience;
+  if (out.education.length < form.education.length) out.education = mock.bilingual(form).education;
+  if (out.skills.length < form.skills.length) out.skills = mock.bilingual(form).skills;
+  if (out.certificates.length < form.certificates.length) out.certificates = mock.bilingual(form).certificates;
+  if (out.projects.length < form.projects.length) out.projects = mock.bilingual(form).projects;
+}
+
+/* ---------- 2) الملخص ورسالة التغطية ---------- */
+
+type DocsJSON = { summary?: unknown; letter?: { opening?: unknown; body?: unknown; closing?: unknown } };
+
+export function normalizeDocs(raw: DocsJSON | undefined, fallback: Docs): Docs {
+  const l = raw?.letter || {};
+  const body = (Array.isArray(l.body) ? l.body : []).slice(0, 4).map((b) => toBi(b, 1500)).filter((b) => b.ar || b.en);
+  const s = toBi(raw?.summary, 900);
+  return {
+    summary: { ar: s.ar || fallback.summary.ar, en: s.en || fallback.summary.en },
+    letter: {
+      opening: pickBi(toBi(l.opening, 300), fallback.letter.opening),
+      body: body.length ? body : fallback.letter.body,
+      closing: pickBi(toBi(l.closing, 600), fallback.letter.closing),
+    },
+  };
+}
+const pickBi = (a: Bi, b: Bi): Bi => ({ ar: a.ar || b.ar, en: a.en || b.en });
+
+export async function generate(cv: CvData, ad: JobAd | null): Promise<{ docs: Docs; ats: number | null; engine: string }> {
+  const base = mock.generate(cv, ad);
+  const system = `أنت كاتب سير ذاتية ورسائل تغطية محترف للسوق الخليجي، تكتب باللغتين العربية والإنجليزية.
+${LANG_RULES}
+- الملخص المهني: جملتان أو ثلاث (40-60 كلمة)، يبرز التخصص وأقوى الخبرات والمهارات${ad ? " المطابقة لمتطلبات الإعلان وكلماته المفتاحية" : ""}، بدون ضمير المتكلم في الإنجليزية.
+- رسالة التغطية: افتتاحية تحية قصيرة، ثم 2-3 فقرات (لماذا هذه الوظيفة، وما الذي تقدمه بأدلة من الخبرات، ولماذا هذه الجهة)، ثم خاتمة مهذبة تطلب مقابلة. 180-260 كلمة.
+- أعد JSON فقط.`;
+  const prompt = `## السيرة (ثنائية اللغة):\n${JSON.stringify(stripLinks(cv))}\n
+${ad ? `## الإعلان:\nالجهة: ${ad.org || "غير مذكورة"}\nالمسمى: ${ad.title || "غير مذكور"}\nالمتطلبات: ${ad.requirements.join(" | ")}\nالكلمات المفتاحية: ${ad.keywords.join("، ")}\nالنص: """${(ad.text || "").slice(0, 5000)}"""` : "## لا يوجد إعلان: اكتب ملخصاً عاماً قوياً، ورسالة عامة قابلة للتعديل تذكر [اسم الجهة] بين قوسين."}
+## الشكل المطلوب:
+{"summary":{"ar":"","en":""},"letter":{"opening":{"ar":"","en":""},"body":[{"ar":"","en":""}],"closing":{"ar":"","en":""}}}
+لا تكتب التوقيع أو الاسم في الخاتمة، فهو يضاف تلقائياً.`;
+  try {
+    const { json, provider } = await askJSON<DocsJSON>({ system, prompt, maxTokens: 6000 });
+    return { docs: normalizeDocs(json, base.docs), ats: base.ats, engine: provider };
+  } catch {
+    return { ...base, engine: "local" };
+  }
+}
+
+/* ---------- 3) التعديل بالمحادثة ---------- */
+
+export type ChatPatch = {
+  reply: string;
+  docs?: Docs;
+  experience?: { index: number; details: Bi }[];
+  skills?: Bi[];
+  engine: string;
+};
+type ChatJSON = {
+  reply?: string;
+  summary?: unknown;
+  letter?: { opening?: unknown; body?: unknown; closing?: unknown };
+  experience?: { index?: number; details?: unknown }[];
+  skills?: unknown;
+};
+
+export async function chatEdit(i: { msg: string; tab: "cv" | "letter"; target: Lang | "both"; cv: CvData; docs: Docs; ad: JobAd | null; history: { ai: boolean; t: string }[] }): Promise<ChatPatch | null> {
+  const scope = i.target === "both" ? "طبّق التعديل على النسختين العربية والإنجليزية معاً." : `طبّق التعديل على النسخة ${i.target === "ar" ? "العربية" : "الإنجليزية"} فقط، وأعد الأخرى كما هي.`;
+  const system = `أنت مساعد تحرير داخل موقع "أثر" للسير الذاتية. المستخدم يطلب تعديلاً على ${i.tab === "cv" ? "سيرته" : "رسالة التغطية"}، وأنت تعدّل النص مباشرة.
+${LANG_RULES}
+- ${scope}
+- عدّل فقط ما طلبه المستخدم، وأبقِ الباقي حرفياً.
+- لا تغيّر التصميم أو الألوان أو القوالب (يتولاها الموقع)، ولا تضف جداول أو أعمدة أو رموزاً.
+- إن طلب معلومة غير موجودة (رقم، إنجاز، شهادة)، لا تخترعها: اطلب منه في الرد أن يزودك بها.
+- "reply": جملة أو جملتان بالعربية الفصحى المبسطة، بصيغة المفرد، تشرح ما عدّلته.
+- أعد JSON فقط، وضع فيه الحقول التي تغيّرت فقط.`;
+  const prompt = `## السيرة الحالية:\n${JSON.stringify({ title: i.cv.personal.title, experience: i.cv.experience.map((e, n) => ({ index: n, title: e.title, org: e.org, details: e.details })), skills: i.cv.skills })}
+## الملخص والرسالة الحاليان:\n${JSON.stringify(i.docs)}
+${i.ad ? `## الإعلان: ${i.ad.title} · ${i.ad.org} · الكلمات: ${i.ad.keywords.join("، ")}` : ""}
+## آخر المحادثة:\n${i.history.slice(-6).map((m) => `${m.ai ? "المساعد" : "المستخدم"}: ${m.t}`).join("\n")}
+## طلب المستخدم الآن: ${i.msg}
+## الشكل (ضع فقط ما تغيّر):
+{"reply":"","summary":{"ar":"","en":""},"letter":{"opening":{"ar":"","en":""},"body":[{"ar":"","en":""}],"closing":{"ar":"","en":""}},"experience":[{"index":0,"details":{"ar":"سطر لكل نقطة","en":""}}],"skills":[{"ar":"","en":""}]}`;
+  try {
+    const { json, provider } = await askJSON<ChatJSON>({ system, prompt, maxTokens: 6000 });
+    const out: ChatPatch = { reply: str(json.reply, 600) || "عدّلت النص كما طلبت.", engine: provider };
+    if (json.summary || json.letter) {
+      const merged: DocsJSON = { summary: json.summary ? mergeBi(i.docs.summary, toBi(json.summary, 900)) : i.docs.summary, letter: json.letter ? {
+        opening: json.letter.opening ? mergeBi(i.docs.letter.opening, toBi(json.letter.opening, 300)) : i.docs.letter.opening,
+        body: Array.isArray(json.letter.body) && json.letter.body.length ? json.letter.body.map((b, n) => mergeBi(i.docs.letter.body[n] || bi(), toBi(b, 1500))) : i.docs.letter.body,
+        closing: json.letter.closing ? mergeBi(i.docs.letter.closing, toBi(json.letter.closing, 600)) : i.docs.letter.closing,
+      } : i.docs.letter };
+      out.docs = normalizeDocs(merged, i.docs);
+    }
+    if (Array.isArray(json.experience)) {
+      out.experience = json.experience.filter((e) => typeof e?.index === "number" && i.cv.experience[e.index!]).slice(0, 10)
+        .map((e) => ({ index: e.index!, details: mergeBi(i.cv.experience[e.index!].details, toBi(e.details, 3000)) }));
+    }
+    if (Array.isArray(json.skills) && json.skills.length) out.skills = json.skills.slice(0, 40).map((s) => toBi(s, 80)).filter((s) => s.ar || s.en);
+    return out;
+  } catch {
+    return null;
+  }
+}
+/** إن أعاد النموذج لغة واحدة فقط، نحتفظ بالأخرى كما كانت */
+const mergeBi = (old: Bi, nu: Bi): Bi => ({ ar: nu.ar || old.ar, en: nu.en || old.en });

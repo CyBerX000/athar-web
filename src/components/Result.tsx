@@ -50,7 +50,7 @@ export default function Result({ id }: { id: string }) {
   const patch = (p: Partial<Pkg>) => {
     setPkg((cur) => {
       const next = { ...cur!, ...p };
-      save(() => updatePkg(id, { docs: next.docs, template: next.template, accent: next.accent, chats: next.chats }).catch(() => setToast("تعذّر الحفظ. تحقق من الاتصال.")));
+      save(() => updatePkg(id, { docs: next.docs, cv: next.cv, template: next.template, accent: next.accent, chats: next.chats }).catch(() => setToast("تعذّر الحفظ. تحقق من الاتصال.")));
       return next;
     });
   };
@@ -72,9 +72,22 @@ export default function Result({ id }: { id: string }) {
     const mid: ChatMsg[] = [...chats, { ai: false, t }];
     patch({ chats: { ...pkg!.chats, [tab]: mid } });
     try {
-      const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ msg: q, tab, docs: pkg!.docs }) });
+      const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ msg: q, tab, docs: pkg!.docs, cv: pkg!.cv, ad: pkg!.job_ad, history: chats.slice(-6) }) });
       const out = await r.json();
+      if (!r.ok) { patch({ chats: { ...pkg!.chats, [tab]: [...mid, { ai: true, t: out.message || "ما قدرت أطبّق التعديل الآن. أعد المحاولة." }] } }); return; }
       const p: Partial<Pkg> = {};
+      // تعديلات الذكاء الاصطناعي: الملخص والرسالة، ونقاط الخبرات، والمهارات
+      if (out.docs) {
+        p.docs = out.docs;
+        const changed = JSON.stringify(out.docs.summary) !== JSON.stringify(pkg!.docs!.summary) ? "summary" : tab === "letter" ? "opening" : null;
+        if (changed) { setHl(changed); setTimeout(() => setHl(null), 1700); }
+      }
+      if (out.experience?.length || out.skills?.length) {
+        const cv = { ...pkg!.cv, experience: [...pkg!.cv.experience], skills: out.skills?.length ? out.skills : pkg!.cv.skills };
+        for (const e of out.experience || []) if (cv.experience[e.index]) cv.experience[e.index] = { ...cv.experience[e.index], details: e.details };
+        p.cv = cv;
+        if (out.experience?.length) { setHl("exp"); setTimeout(() => setHl(null), 1700); }
+      }
       if (out.patch?.accent) p.accent = out.patch.accent;
       if (out.patch?.template) p.template = out.patch.template;
       if (out.patch?.summary) { p.docs = { ...pkg!.docs!, summary: { ...pkg!.docs!.summary, ...out.patch.summary } }; setHl("summary"); setTimeout(() => setHl(null), 1700); }

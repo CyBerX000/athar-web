@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
-import { bilingual, generate } from "@/lib/ai/mock";
+import { guard } from "@/lib/ai/guard";
+import { generate } from "@/lib/ai/tasks";
+import { bilingual } from "@/lib/ai/mock";
 import type { CvData, JobAd } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
+  const g = await guard("gen");
+  if (!g.ok) return g.res;
   const { cv, ad } = (await req.json()) as { cv: CvData; ad: JobAd | null };
   const full = bilingual(cv);
-  return NextResponse.json({ cv: full, ...generate(full, ad) });
+  const out = await generate(full, ad);
+  return NextResponse.json({ cv: full, ...out });
 }

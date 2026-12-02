@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { FlowTop, Icon } from "./ui";
 import SkillInput from "./SkillInput";
 import { createPkg, getProfile, saveProfileCv, upload } from "@/lib/db";
+import { MAX_CV_BYTES, prepImage, toBase64 } from "@/lib/upload-prep";
 import { bi, emptyCv, newCertificate, newEducation, newExperience, newProject } from "@/lib/cv";
 import type { CvData, Entry, Lang, Link as LinkT } from "@/lib/types";
 
@@ -54,6 +55,7 @@ export default function StartForm({ entry }: { entry: Entry }) {
   const [step, setStep] = useState(0);
   const [linkForm, setLinkForm] = useState<{ name: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState("");
   const [err, setErr] = useState("");
   const [prefilled, setPrefilled] = useState(false);
   const adRef = useRef<HTMLDivElement>(null);
@@ -96,6 +98,7 @@ export default function StartForm({ entry }: { entry: Entry }) {
     setErr("");
     if (!adOk) { setErr("أضف نص الإعلان أو صورته أولاً."); adRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     if (!cvOk) { setErr(method === "upload" ? "ارفع ملف سيرتك أو اختر «عبّئها خطوة بخطوة»." : "اكتب اسمك على الأقل في المعلومات الشخصية."); setStep(0); return; }
+    if (method === "upload" && file && file.size > MAX_CV_BYTES) { setErr("حجم الملف أكبر من 3MB. صغّره أو احفظه PDF من جديد."); return; }
     setBusy(true);
     try {
       const clean: CvData = {
@@ -106,20 +109,32 @@ export default function StartForm({ entry }: { entry: Entry }) {
         projects: cv.projects.filter((p) => p.name.ar),
         skills: cv.skills.filter((s) => s.ar),
       };
-      const text = JSON.stringify(clean);
-      const lang: Lang = /[؀-ۿ]/.test(text) || method === "upload" ? "ar" : "en";
-      const sourcePath = method === "upload" && file ? await upload(file, "cv") : null;
-      const imagePath = adImg ? await upload(adImg, "ad") : null;
-      const res = await fetch("/api/extract", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cv: relang(clean, lang), adText: adText.trim(), org, title }) });
-      const out = await res.json();
+      const typed: Lang = /[\u0600-\u06FF]/.test(JSON.stringify(clean)) ? "ar" : "en";
+      const useFile = method === "upload" && file;
+      setStage(useFile ? "نقرأ سيرتك…" : adImg ? "نقرأ صورة الإعلان…" : "نرتّب بياناتك…");
+      const [sourcePath, imagePath, filePart, imgPart] = await Promise.all([
+        useFile ? upload(file, "cv") : Promise.resolve(null),
+        adImg ? upload(adImg, "ad") : Promise.resolve(null),
+        useFile ? toBase64(file).then((data) => ({ name: file.name, mime: file.type || "application/octet-stream", data })) : Promise.resolve(undefined),
+        adImg ? prepImage(adImg) : Promise.resolve(undefined),
+      ]);
+      const slow = setTimeout(() => setStage("نكتب النسختين العربية والإنجليزية…"), 9000);
+      const res = await fetch("/api/extract", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cv: useFile ? emptyCvLinks(clean) : relang(clean, typed), adText: adText.trim(), org, title, file: filePart, adImage: imgPart }) }).finally(() => clearTimeout(slow));
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) { setErr(out.message || (res.status === 401 ? "انتهت جلستك. سجّل الدخول من جديد." : "تعذّر تحليل بياناتك. أعد المحاولة.")); setBusy(false); setStage(""); return; }
+      const lang: Lang = out.srcLang || typed;
       const jobAd = out.ad ? { ...out.ad, imagePath } : imagePath ? { text: "", imagePath, org, title, requirements: [], keywords: [], lang } : null;
-      const pkg = await createPkg(entry, out.cv, jobAd, sourcePath, lang);
+      const flags: Record<string, string> = { ...(out.flags || {}) };
+      if (out.unread) flags._unread = "1";
+      setStage("نجهّز المراجعة…");
+      const pkg = await createPkg(entry, out.cv, jobAd, sourcePath, lang, flags);
       await saveProfileCv(out.cv).catch(() => {});
       router.push(`/review/${pkg.id}`);
     } catch (e) {
       setErr("ما قدرنا نحفظ بياناتك. تأكد من اتصالك وأعد المحاولة.");
       console.error(e);
-      setBusy(false);
+      setBusy(false); setStage("");
     }
   }
 
@@ -201,9 +216,9 @@ export default function StartForm({ entry }: { entry: Entry }) {
                 onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) setFile(f); }}>
                 <Icon name="up" size={32} />
                 <b style={{ fontWeight: 600, fontSize: 17 }}>اسحب سيرتك هنا</b>
-                <small className="mut" style={{ maxWidth: 380, lineHeight: 1.7 }}>PDF أو Word، بالعربية أو الإنجليزية. نستخرج بياناتك ونجهّز سيرتك بالنسختين</small>
+                <small className="mut" style={{ maxWidth: 380, lineHeight: 1.7 }}>PDF أو DOCX حتى 3MB، بالعربية أو الإنجليزية. يقرأ الذكاء الاصطناعي بياناتك ويجهّز سيرتك بالنسختين</small>
                 <span className="bt b1 sg">اختر ملفاً</span>
-                <input type="file" className="sr" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                <input type="file" className="sr" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => setFile(e.target.files?.[0] || null)} />
               </label>
             ) : (
               <div className="dz" style={{ padding: 18, display: "flex", alignItems: "center", gap: 14, borderStyle: "solid" }}>
@@ -214,7 +229,7 @@ export default function StartForm({ entry }: { entry: Entry }) {
             ))}
             {method === "upload" && file && (
               <p className="mut" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.7 }}>
-                <Icon name="info" size={16} /> قراءة الملف تلقائياً تعمل في المرحلة القادمة. نحفظ ملفك الآن، وتكمل البيانات بنفسك في صفحة المراجعة.
+                <Icon name="info" size={16} /> يقرأ الذكاء الاصطناعي ملفك ويرتب بياناتك بالعربية والإنجليزية، ثم تراجعها قبل المتابعة.
               </p>
             )}
 
@@ -330,7 +345,7 @@ export default function StartForm({ entry }: { entry: Entry }) {
                   <button type="button" className="bt b3" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>السابق</button>
                   {step < STEPS.length - 1
                     ? <button type="button" className="bt b2" onClick={() => setStep((s) => s + 1)}>التالي: {STEPS[step + 1]}</button>
-                    : <button type="button" className="bt b1" onClick={submit} disabled={busy}>{busy ? "نجهّز المراجعة…" : "إلى المراجعة"}</button>}
+                    : <button type="button" className="bt b1" onClick={submit} disabled={busy}>{busy ? stage || "لحظة…" : "إلى المراجعة"}</button>}
                 </div>
               </>
             )}
@@ -342,7 +357,7 @@ export default function StartForm({ entry }: { entry: Entry }) {
           {[`يقرأ الذكاء الاصطناعي سيرتك${ad ? " والإعلان" : ""} ويرتب بياناتك.`, "تراجع ما استخرجه وتصحّحه قبل المتابعة.", ad ? "تحصل على سيرة ورسالة تغطية مخصصة للإعلان." : "تحصل على سيرة متوافقة مع ATS بالعربية والإنجليزية."].map((t, i) => (
             <div key={i} style={{ display: "flex", gap: 12 }}><span style={{ fontWeight: 600, color: "#4FB3F6", direction: "ltr" }}>0{i + 1}</span><span className="mut" style={{ lineHeight: 1.7 }}>{t}</span></div>
           ))}
-          <small className="mut" style={{ display: "flex", gap: 8, lineHeight: 1.7, borderTop: "1px solid var(--line)", paddingTop: 14 }}><Icon name="lock" size={18} />تُحفظ بياناتك في حسابك فقط، وتعدّلها أو تحذفها متى شئت.</small>
+          <small className="mut" style={{ display: "flex", gap: 8, lineHeight: 1.7, borderTop: "1px solid var(--line)", paddingTop: 14 }}><Icon name="lock" size={18} /><span>تُحفظ بياناتك في حسابك فقط، وتعدّلها أو تحذفها متى شئت. يقرؤها الذكاء الاصطناعي لتجهيز ملفاتك، <a href="/privacy" target="_blank" style={{ color: "inherit" }}>التفاصيل</a>.</span></small>
           <div style={{ borderTop: "1px solid var(--line)", paddingTop: 14, display: "flex", flexDirection: "column", gap: 6 }}>
             <b style={{ fontWeight: 600, fontSize: 14.5 }}>{ad ? "ما عندك إعلان الآن؟" : "عندك إعلان محدد؟"}</b>
             <a className="lk" href={ad ? "/start/cv" : "/start/ad"} style={{ minHeight: 0 }}>{ad ? "ابدأ سيرتك بدون إعلان" : "انتقل إلى «عندي إعلان»"}</a>
@@ -354,7 +369,7 @@ export default function StartForm({ entry }: { entry: Entry }) {
         <div className="wrap">
           <span className="mut dsk" style={{ fontSize: 14 }}>الخطوة التالية: تراجع ما استخرجه الذكاء الاصطناعي وتصحّحه.</span>
           {err && <span role="alert" style={{ color: "#E5867A", fontSize: 14 }}>{err}</span>}
-          <button className="bt b1" onClick={submit} disabled={busy} style={{ minWidth: 200 }}>{busy ? "نجهّز المراجعة…" : ad ? "حلّل الإعلان وسيرتي" : "حلّل سيرتي"}</button>
+          <button className="bt b1" onClick={submit} disabled={busy} style={{ minWidth: 200 }}>{busy ? stage || "لحظة…" : ad ? "حلّل الإعلان وسيرتي" : "حلّل سيرتي"}</button>
         </div>
       </div>
     </>
@@ -374,3 +389,6 @@ function ItemBox({ n, total, onRemove, children }: { n: number; total: number; o
     </div>
   );
 }
+
+/** عند الرفع نرسل الروابط فقط، والباقي يستخرجه الذكاء الاصطناعي من الملف */
+function emptyCvLinks(cv: CvData): CvData { return { ...emptyCv(), links: cv.links }; }

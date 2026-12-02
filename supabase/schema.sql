@@ -75,3 +75,27 @@ create policy "own uploads delete" on storage.objects for delete using (bucket_i
 
 -- إضافة لاحقة: صورة الملف الشخصي (للمشاريع المنشأة قبلها)
 alter table public.profiles add column if not exists avatar_path text;
+
+-- حدود الاستخدام اليومية للذكاء الاصطناعي (لحماية الحصة المجانية)
+create table if not exists public.ai_usage (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null default (now() at time zone 'Asia/Riyadh')::date,
+  kind text not null check (kind in ('extract', 'gen', 'chat')),
+  count int not null default 0,
+  primary key (user_id, day, kind)
+);
+alter table public.ai_usage enable row level security;
+drop policy if exists "own usage read" on public.ai_usage;
+create policy "own usage read" on public.ai_usage for select using (auth.uid() = user_id);
+create or replace function public.ai_bump(p_kind text, p_limit int) returns int
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); d date := (now() at time zone 'Asia/Riyadh')::date; n int;
+begin
+  if uid is null then return null; end if;
+  insert into public.ai_usage (user_id, day, kind, count) values (uid, d, p_kind, 1)
+  on conflict (user_id, day, kind) do update set count = ai_usage.count + 1 where ai_usage.count < p_limit
+  returning count into n;
+  return n;
+end $$;
+revoke execute on function public.ai_bump(text, int) from public, anon;
+grant execute on function public.ai_bump(text, int) to authenticated;
