@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { askJSON, health } from "@/lib/ai/llm";
+import { askJSON, cooldowns, health } from "@/lib/ai/llm";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 /** فحص المزودين: /api/ai/health ، وتجربة توليد قصيرة: /api/ai/health?gen=1 */
 export async function GET(req: Request) {
-  const out: Record<string, unknown> = { providers: await health(), order: process.env.AI_ORDER || "gemini,groq" };
+  const out: Record<string, unknown> = { providers: await health(), order: process.env.AI_ORDER || "gemini,groq", renewal: cooldowns() };
   const gen = new URL(req.url).searchParams.get("gen");
   if (gen) {
     try {
