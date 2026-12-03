@@ -1,37 +1,62 @@
-# أثر | ATHAR — الموقع (المرحلة 1)
+# أثر | ATHAR
 
-Next.js 15 + Supabase + Vercel. الواجهة كاملة (الشاشات السبع)، الدخول، وحفظ البيانات.
+منصة ذكاء اصطناعي للباحثين عن عمل: يرفع المستخدم سيرته أو يعبّي نموذجاً، يلصق إعلان وظيفة (نصاً أو صورة)، فيحصل على سيرة متوافقة مع ATS ورسالة تغطية بالعربي والإنجليزي، يعدّلهما بالمحادثة، ثم يحمّلهما PDF أو Word.
+
+**التقنية:** Next.js 15 · Supabase (الدخول وقاعدة البيانات والملفات) · Vercel (الاستضافة، منطقة فرانكفورت) · Gemini و Groq (الذكاء الاصطناعي، خطط مجانية).
+
+## ما تم بناؤه
+| المرحلة | المحتوى |
+|---|---|
+| 1. الواجهة والدخول والحفظ | الشاشات السبع (كمبيوتر وجوال بأسلوب التطبيق، داكن وفاتح)، الدخول بالبريد مع التأكيد والاستعادة بالرابط، حفظ الملف الشخصي والملفات، الحساب التجريبي |
+| 2. الذكاء الاصطناعي | قراءة PDF وWord وصور الإعلانات، الإنشاء والترجمة المهنية، التعديل بالمحادثة، نسبة ATS حية، تحويل تلقائي بين المزودين، تجديد تلقائي للحصص |
+| 3. التصدير والتثبيت | PDF حقيقي بنص قابل للبحث، ملف docx، تحميل عدة ملفات في zip، تثبيت الموقع كتطبيق (PWA) |
 
 ## التشغيل محلياً
 ```bash
 npm install
-cp .env.example .env.local   # ضع مفاتيح Supabase
+cp .env.example .env.local   # ضع المفاتيح
 npm run dev                  # http://localhost:3000
 ```
 للتجربة بدون Supabase: `node scripts/mock-supabase.mjs` ثم ضع في `.env.local`:
 `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321` و `NEXT_PUBLIC_SUPABASE_ANON_KEY=test`.
+وبدون مفاتيح ذكاء اصطناعي يشتغل الموقع بالمحرك التجريبي `src/lib/ai/mock.ts`.
+
+## متغيرات البيئة (Vercel ← Settings ← Environment Variables)
+| المتغير | مطلوب | الوصف |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` · `NEXT_PUBLIC_SUPABASE_ANON_KEY` | نعم | من Supabase ← Project Settings ← API |
+| `GEMINI_API_KEY` | نعم | من Google AI Studio (مجاني). يقرأ الملفات والصور |
+| `GROQ_API_KEY` | يُفضّل | من console.groq.com (مجاني). احتياطي للنصوص |
+| `DEMO_USER` · `DEMO_PASS` | اختياري | بيانات الحساب التجريبي للجهات المعنية |
+| `AI_ORDER` | اختياري | ترتيب المزودين، الافتراضي `gemini,groq` |
+| `GEMINI_MODELS` · `GROQ_MODELS` | اختياري | قائمة النماذج مفصولة بفواصل (لها قيم افتراضية) |
+| `AI_LIMIT_EXTRACT` · `AI_LIMIT_GEN` · `AI_LIMIT_CHAT` | اختياري | الحد اليومي لكل مستخدم (8 · 6 · 60) |
+
+> لا تضع أي مفتاح أو كلمة مرور داخل المستودع؛ المستودع عام.
+
+## الذكاء الاصطناعي: التحويل والتجديد التلقائي (`src/lib/ai/llm.ts`)
+- يجرّب النماذج بالترتيب، وإذا رفض نموذج (ضغط أو حصة أو عطل) ينتقل للتالي مباشرة.
+- **التجديد:** يتذكر النموذج اللي خلصت حصته ويتخطاه لين تتجدد، ثم يرجع له تلقائياً. حصة Gemini اليومية تتجدد منتصف الليل بتوقيت المحيط الهادئ (حوالي 11 صباحاً بتوقيت الرياض)، و Groq يحدد مدة الانتظار في كل رد.
+- **النماذج البديلة:** إذا أوقف المزود نموذجاً من القائمة، يسأله الموقع عن نماذجه المتاحة ويضيف أنسبها تلقائياً.
+- إذا فشل الجميع، يرجع للمحرك التجريبي فلا يتوقف الموقع.
+- **الفحص:** `/api/ai/health` (حالة المفاتيح والنماذج ومتى يرجع كل نموذج) · `/api/ai/health?gen=1` تجربة توليد قصيرة (`gen=gemini` أو `gen=groq` لمزود محدد).
 
 ## إعداد Supabase (مرة واحدة)
 1. أنشئ مشروعاً في supabase.com.
-2. SQL Editor ← الصق محتوى `supabase/schema.sql` وشغّله (الجداول، الصلاحيات RLS، مخزن الملفات `uploads`).
-3. Authentication ← Providers: فعّل Email. وللدخول بـ Google/Apple أضف مفاتيحهما.
+2. SQL Editor ← الصق محتوى `supabase/schema.sql` وشغّله (الجداول، صلاحيات RLS، مخزن الملفات `uploads`، عدّاد الاستخدام).
+3. Authentication ← Providers: فعّل Email.
 4. Authentication ← URL Configuration: Site URL = رابط موقعك، وأضف `https://رابطك/auth/callback` في Redirect URLs.
-5. Authentication ← Email Templates: لاستخدام رمز التحقق أضف `{{ .Token }}` في رسالتي Confirm signup و Reset password.
-6. Project Settings ← API: انسخ URL و anon key.
 
 ## النشر على Vercel
-1. ارفع المجلد إلى GitHub.
-2. vercel.com ← New Project ← اختر المستودع.
-3. Environment Variables: `NEXT_PUBLIC_SUPABASE_URL` و `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-4. Deploy.
+المستودع مربوط بـ Vercel: أي دفع إلى `main` ينشر تلقائياً. الخادم في `fra1` (فرانكفورت) بجوار قاعدة البيانات (`vercel.json`).
 
 ## الهيكل
-- `src/app` الصفحات: `/` الرئيسية والعائدين · `/auth` · `/start/[ad|cv]` · `/review/[id]` · `/result/[id]` · `/profile`
+- `src/app` الصفحات: `/` الرئيسية والعائدين · `/auth` · `/start/[ad|cv]` · `/review/[id]` · `/result/[id]` · `/profile` · `/privacy` · `/offline`
+- `src/app/api` نقاط الخادم: `extract` · `generate` · `chat` · `pdf` · `ai/health` · `demo/login|logout`
 - `src/components` الشاشات ومكوّنات الهوية · `Docs.tsx` قوالب السيرة والرسالة (عمود واحد، متوافقة مع ATS)
-- `src/lib/ai/mock.ts` محرك تجريبي (تحليل الإعلان، الملخص والرسالة، أوامر المحادثة) بنفس واجهة الذكاء الاصطناعي
-- `src/app/api/{extract,generate,chat}` نقاط الذكاء الاصطناعي
-- `public/manifest.webmanifest` + `sw.js` + `icons/` لتثبيت التطبيق
+- `src/lib/ai` الذكاء الاصطناعي: `llm.ts` المزودون والتجديد · `tasks.ts` المهام والتعليمات · `files.ts` قراءة الملفات · `guard.ts` الحدود اليومية · `mock.ts` المحرك الاحتياطي
+- `src/lib/pdf.ts` و `docx-export.ts` التصدير
+- `public/manifest.webmanifest` + `sw.js` + `icons/` تثبيت التطبيق
 
-## المراحل القادمة
-- **2. الذكاء الاصطناعي:** استبدال `lib/ai/mock.ts` باستدعاء Claude (قراءة PDF/Word وصورة الإعلان، ترجمة مهنية، تعديل حر بالمحادثة) عبر `ANTHROPIC_API_KEY`.
-- **3. التصدير:** PDF و docx حقيقيان من الخادم (حالياً PDF عبر نافذة الطباعة، و Word بصيغة .doc يفتحها Word).
+## الهوية
+كحلي `#0A1A33` (أساسي) · مخملي `#143266` · حبر `#070C16` · أزرق رمادي `#415A77` · سماوي `#4FB3F6` · ذهبي `#C9A24B` · رملي `#D8BD97` · عاجي `#F7F3E9` — خط IBM Plex Sans Arabic.
