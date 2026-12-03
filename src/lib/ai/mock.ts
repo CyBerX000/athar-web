@@ -6,7 +6,7 @@
 import type { CvData, Docs, JobAd, Lang, Template } from "../types";
 import { ACCENTS, TEMPLATES, atsScore, bi, fillBi } from "../cv";
 
-const STOP = new Set(["في", "من", "على", "إلى", "الى", "عن", "مع", "او", "أو", "و", "the", "and", "or", "for", "with", "to", "of", "in", "a", "an", "is", "are", "be", "will", "our", "you", "we", "ان", "أن", "التي", "الذي", "هذا", "هذه", "لدى", "لديه", "يكون", "خبرة", "سنوات", "years", "experience", "شركة", "أول", "اول", "قدرة", "معرفة", "إجادة", "اجادة", "مطلوب", "وظيفة", "للعمل", "الشهرية", "company", "senior", "required"]);
+const STOP = new Set(["في", "من", "على", "إلى", "الى", "عن", "مع", "او", "أو", "و", "the", "and", "or", "for", "with", "to", "of", "in", "a", "an", "is", "are", "be", "will", "our", "you", "we", "ان", "أن", "التي", "الذي", "هذا", "هذه", "لدى", "لديه", "يكون", "خبرة", "سنوات", "years", "experience", "شركة", "أول", "اول", "قدرة", "معرفة", "إجادة", "اجادة", "مطلوب", "وظيفة", "للعمل", "الشهرية", "company", "senior", "required", "المتطلبات", "متطلبات", "المؤهلات", "مؤهلات", "المهام", "مهام", "العمل", "ضمن", "إتقان", "اتقان", "مهارات", "requirements", "skills", "responsibilities"]);
 
 /** يستخرج الجهة والمسمى والمتطلبات والكلمات المفتاحية من نص الإعلان */
 export function parseAd(text: string, org = "", title = ""): JobAd {
@@ -21,7 +21,11 @@ export function parseAd(text: string, org = "", title = ""): JobAd {
     freq.set(w, (freq.get(w) || 0) + 1);
   });
   const keywords = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([w]) => w);
-  return { text, imagePath: null, org: org || "", title: title || (lines[0] && lines[0].length < 70 ? lines[0] : ""), requirements: reqs, keywords, lang };
+  // تخمين بسيط للمسمى والجهة من صيغ شائعة: "مطلوب محاسب لدى شركة ..." / "X is hiring a Y"
+  const gT = text.match(/(?:مطلوب|نبحث عن|توفر|حاجتها? (?:إلى|ل))\s+(?:وظيفة\s+|وظائف\s+)?([^\s.،,:\n]+(?:\s+(?!لدى|في|ل|بال)[^\s.،,:\n]+)?)/)?.[1] || text.match(/hiring (?:an? )?([A-Za-z ]{3,40}?)(?:[.,\n]| at | to )/i)?.[1] || "";
+  const gO = text.match(/(?:لدى|في|تعلن)\s+((?:شركة|مؤسسة|مجموعة|بنك|مستشفى|جامعة|وزارة|هيئة)\s+[^.،,:\n]{2,40}?)(?=\s+(?:ب|في|عن)|[.،,:\n]|$)/)?.[1] || text.match(/(?:^|\n)\s*([A-Z][\w&.\- ]{2,40}?) is hiring/)?.[1] || "";
+  const guessT = gT.replace(/\s+(لدى|في|ل)$/, "").trim();
+  return { text, imagePath: null, org: org || gO.trim(), title: title || guessT || (lines[0] && lines[0].length < 70 ? lines[0] : ""), requirements: reqs, keywords, lang };
 }
 
 /** يكمّل النسخة الثانية من كل حقل (ترجمة مؤقتة = نسخ) */
@@ -45,20 +49,20 @@ export function generate(cv: CvData, ad: JobAd | null): { docs: Docs; ats: numbe
   const role = { ar: ad?.title || "الوظيفة", en: ad?.title || "the role" };
   const org = { ar: ad?.org || "جهتكم", en: ad?.org || "your organization" };
   const summary = bi(
-    `${title.ar} ${yrs ? `بخبرة في ${yrs} ${yrs > 2 ? "جهات" : yrs === 2 ? "جهتين" : "جهة"}` : ""}${sk.ar ? `، أتقن ${sk.ar}` : ""}. أركّز على نتائج قابلة للقياس وأبحث عن فرصة أضيف فيها أثراً واضحاً${ad ? ` في ${org.ar}` : ""}.`.replace(/\s+/g, " "),
+    `${title.ar} ${yrs ? `بخبرة في ${yrs} ${yrs > 2 ? "جهات" : yrs === 2 ? "جهتين" : "جهة"}` : ""}${sk.ar ? `، أتقن ${sk.ar}` : ""}. أركّز على نتائج قابلة للقياس وأبحث عن فرصة أضيف فيها أثراً واضحاً${ad ? ` في ${org.ar}` : ""}.`.replace(/\s+/g, " ").replace(/\s+([.،,])/g, "$1"),
     `${title.en}${yrs ? ` with experience across ${yrs} organization${yrs > 1 ? "s" : ""}` : ""}${sk.en ? `, skilled in ${sk.en}` : ""}. Focused on measurable results and seeking to make a clear impact${ad ? ` at ${org.en}` : ""}.`
   );
   const last = cv.experience[0];
   const docs: Docs = {
     summary,
     letter: {
-      opening: bi(`السادة ${org.ar} المحترمين،`, `Dear ${org.en} Hiring Team,`),
+      opening: ad?.org ? bi(`السادة ${org.ar} المحترمين،`, `Dear ${org.en} Hiring Team,`) : bi("السادة مسؤولي التوظيف المحترمين،", "Dear Hiring Team,"),
       body: [
-        bi(`يسعدني التقدم لوظيفة ${role.ar}. اطلعت على متطلبات الإعلان، وأرى أن خبرتي ومهاراتي تتوافق معها بشكل مباشر.`, `I am pleased to apply for ${role.en}. Having reviewed the requirements, I believe my experience and skills align directly with them.`),
+        bi(`${ad?.title ? `يسعدني التقدم لوظيفة ${role.ar}.` : "يسعدني التقدم للوظيفة المعلنة لديكم."} اطلعت على متطلبات الإعلان، وأرى أن خبرتي ومهاراتي تتوافق معها بشكل مباشر.`, `I am pleased to apply for ${role.en}. Having reviewed the requirements, I believe my experience and skills align directly with them.`),
         bi(last ? `في عملي الأخير بوظيفة ${last.title.ar} لدى ${last.org.ar}، اكتسبت خبرة عملية${sk.ar ? ` في ${sk.ar}` : ""}، وأسهمت في تحقيق نتائج ملموسة للفريق.` : `أمتلك أساساً متيناً${sk.ar ? ` في ${sk.ar}` : ""}، وحرصاً على التعلم السريع وتحقيق نتائج ملموسة.`,
            last ? `In my recent role as ${last.title.en} at ${last.org.en}, I gained hands-on experience${sk.en ? ` in ${sk.en}` : ""} and contributed to tangible team results.` : `I bring a solid foundation${sk.en ? ` in ${sk.en}` : ""}, a drive to learn quickly, and a focus on tangible results.`),
       ],
-      closing: bi(`أتطلع إلى فرصة لقائكم ومناقشة ما يمكنني تقديمه لـ${org.ar}. شاكراً لكم وقتكم واهتمامكم.`, `I look forward to discussing how I can contribute to ${org.en}. Thank you for your time and consideration.`),
+      closing: bi(`أتطلع إلى فرصة لقائكم ومناقشة ما يمكنني تقديمه ${ad?.org ? `لـ${org.ar}` : "لفريقكم"}. شاكراً لكم وقتكم واهتمامكم.`, `I look forward to discussing how I can contribute to ${ad?.org ? org.en : "your team"}. Thank you for your time and consideration.`),
     },
   };
   return { docs, ats: ad ? atsScore(cv, ad.keywords, docs) : null };

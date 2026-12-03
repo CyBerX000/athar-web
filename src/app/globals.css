@@ -277,3 +277,5 @@ nav.dsk, ol.dsk { display: flex; align-items: center; }
 .kwscore { font-size: 26px; color: #C9A24B; }
 .mob.kwm { display: block !important; }
 @media (min-width: 681px) { .mob.kwm { display: none !important; } }
+/* على الجوال: التنبيه فوق الشريط السفلي الثابت (الأزرار وشريط التنقل) بدل ما يغطيه */
+@media (max-width: 680px) { .toast { bottom: calc(108px + env(safe-area-inset-bottom)); width: max-content; } }
