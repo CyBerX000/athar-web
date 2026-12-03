@@ -143,7 +143,8 @@ async function listModels(name: Name): Promise<string[]> {
       .filter((m) => m.supportedGenerationMethods?.includes("generateContent"))
       .map((m) => m.name.replace("models/", ""))
       .filter((n) => /flash/.test(n) && !/image|tts|audio|live|thinking|embedding|exp/i.test(n))
-      .sort((a, b) => Number(/lite/.test(b)) - Number(/lite/.test(a)) || b.localeCompare(a, "en", { numeric: true })); // الأسرع والأحدث أولاً
+      // المستقرة قبل التجريبية (preview حصتها أضيق)، ثم الأسرع والأحدث
+      .sort((a, b) => Number(/preview/.test(a)) - Number(/preview/.test(b)) || Number(/lite/.test(b)) - Number(/lite/.test(a)) || b.localeCompare(a, "en", { numeric: true }));
   }
   const key = process.env.GROQ_API_KEY; if (!key) return [];
   const r = await fetch(`${process.env.GROQ_BASE_URL || "https://api.groq.com"}/openai/v1/models`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(6000) });

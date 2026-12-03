@@ -4,10 +4,25 @@ import "@fontsource/ibm-plex-sans-arabic/500.css";
 import "@fontsource/ibm-plex-sans-arabic/600.css";
 import "./globals.css";
 import DemoBar from "@/components/DemoBar";
+import { SITE_URL } from "@/lib/site";
+
+const DESC = "سيرة ذاتية متوافقة مع ATS ورسالة تغطية على مقاس الوظيفة، بالعربية والإنجليزية.";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "أثر | ATHAR",
-  description: "سيرة ذاتية متوافقة مع ATS ورسالة تغطية على مقاس الوظيفة، بالعربية والإنجليزية.",
+  description: DESC,
+  applicationName: "أثر",
+  openGraph: {
+    type: "website",
+    locale: "ar_SA",
+    siteName: "أثر | ATHAR",
+    title: "أثر | ATHAR — اترك أثرك في وظيفتك القادمة",
+    description: DESC,
+    url: "/",
+    images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "أثر | ATHAR — سيرة متوافقة مع ATS ورسالة تغطية" }],
+  },
+  twitter: { card: "summary_large_image", title: "أثر | ATHAR — اترك أثرك في وظيفتك القادمة", description: DESC, images: ["/og.jpg"] },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "أثر", statusBarStyle: "black-translucent" },
   icons: {

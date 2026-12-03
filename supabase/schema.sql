@@ -58,10 +58,10 @@ alter table public.profiles enable row level security;
 alter table public.packages enable row level security;
 
 drop policy if exists "own profile" on public.profiles;
-create policy "own profile" on public.profiles for all using (auth.uid() = id) with check (auth.uid() = id);
+create policy "own profile" on public.profiles for all using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
 
 drop policy if exists "own packages" on public.packages;
-create policy "own packages" on public.packages for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "own packages" on public.packages for all using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
 -- الملفات المرفوعة (السير، صور الإعلانات، ملفات المشاريع): مجلد لكل مستخدم
 insert into storage.buckets (id, name, public) values ('uploads', 'uploads', false) on conflict (id) do nothing;
@@ -86,7 +86,7 @@ create table if not exists public.ai_usage (
 );
 alter table public.ai_usage enable row level security;
 drop policy if exists "own usage read" on public.ai_usage;
-create policy "own usage read" on public.ai_usage for select using (auth.uid() = user_id);
+create policy "own usage read" on public.ai_usage for select using ((select auth.uid()) = user_id);
 create or replace function public.ai_bump(p_kind text, p_limit int) returns int
 language plpgsql security definer set search_path = public as $$
 declare uid uuid := auth.uid(); d date := (now() at time zone 'Asia/Riyadh')::date; n int;
