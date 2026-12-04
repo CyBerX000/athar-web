@@ -4,6 +4,7 @@ import "@fontsource/ibm-plex-sans-arabic/500.css";
 import "@fontsource/ibm-plex-sans-arabic/600.css";
 import "./globals.css";
 import DemoBar from "@/components/DemoBar";
+import LiveNotify from "@/components/LiveNotify";
 import { SITE_URL } from "@/lib/site";
 
 const DESC = "سيرة ذاتية متوافقة مع ATS ورسالة تغطية على مقاس الوظيفة، بالعربية والإنجليزية.";
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <DemoBar />
+        <LiveNotify />
         {children}
         <script dangerouslySetInnerHTML={{ __html: swScript }} />
       </body>

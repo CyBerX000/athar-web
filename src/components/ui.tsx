@@ -50,6 +50,9 @@ const PATHS: Record<string, string> = {
   img: "M3 5h18v14H3zM9 10h.01M21 16l-5-5-8 8",
   lock: "M5 11h14v10H5zM8 11V8a4 4 0 018 0v3",
   info: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 8h.01",
+  smile: "M12 21a9 9 0 100-18 9 9 0 000 18zM8.5 14.5c1.8 2 5.2 2 7 0M9 9.5h.01M15 9.5h.01",
+  bell: "M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5h4",
+  shield: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z",
 };
 
 export function Icon({ name, size = 22, stroke = 1.75, color }: { name: keyof typeof PATHS | string; size?: number; stroke?: number; color?: string }) {

@@ -23,6 +23,7 @@ export default function Profile() {
   const [tab, setTab] = useState<"files" | "data" | "msgs">(tabOf(sp.get("tab")));
   const [threads, setThreads] = useState<MyThread[] | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminUnread, setAdminUnread] = useState(0);
   const [pkgs, setPkgs] = useState<Pkg[] | null>(null);
   const [cv, setCvState] = useState<CvData>(emptyCv());
   const [email, setEmail] = useState("");
@@ -44,7 +45,10 @@ export default function Profile() {
     me().then((u) => setEmail(u?.email || ""));
     setIsDemo(demoMode.active());
     if (!demoMode.active()) {
-      createClient().rpc("is_admin").then(({ data }) => setIsAdmin(!!data));
+      createClient().rpc("is_admin").then(({ data }) => {
+        setIsAdmin(!!data);
+        if (data) createClient().rpc("admin_stats").then(({ data: st }) => setAdminUnread((st as { threads_unread?: number } | null)?.threads_unread || 0));
+      });
       createClient().rpc("my_threads").then(({ data }) => setThreads((data as MyThread[]) || []));
     }
   }, []);
@@ -57,6 +61,12 @@ export default function Profile() {
     finally { setAvBusy(false); }
   }
   useEffect(() => { setTab(tabOf(sp.get("tab"))); }, [sp]);
+  useEffect(() => {
+    const on = () => createClient().rpc("my_threads").then(({ data }) => setThreads((data as MyThread[]) || []));
+    const adm = () => createClient().rpc("admin_stats").then(({ data: st }) => setAdminUnread((st as { threads_unread?: number } | null)?.threads_unread || 0));
+    addEventListener("athar-msgs", on); addEventListener("athar-admin", adm);
+    return () => { removeEventListener("athar-msgs", on); removeEventListener("athar-admin", adm); };
+  }, []);
   useEffect(() => {
     if (tab !== "msgs" || threads !== null) return;
     if (demoMode.active()) { setThreads([]); return; }
@@ -135,7 +145,10 @@ export default function Profile() {
               )}
             </div>
             <div style={{ flex: 1, minWidth: 180 }}>
-              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>{name || "أكمل ملفك"}</h1>
+              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                {name || "أكمل ملفك"}
+                {isAdmin && <span className="chip gold" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5 }}><Icon name="shield" size={14} stroke={2.2} />الإدارة</span>}
+              </h1>
               <p className="mut" style={{ margin: "4px 0 0" }}>{[P.title.ar || P.title.en, P.city.ar || P.city.en].filter(Boolean).join(" · ") || "أضف مسماك ومدينتك"}</p>
             </div>
             <button className="bt b3 sg" style={{ background: "rgba(255,255,255,.12)", color: "inherit" }} onClick={() => setModal("personal")}>تعديل الملف</button>
@@ -148,6 +161,18 @@ export default function Profile() {
             <button className="bt sg" style={{ background: "transparent", border: "1.5px dashed rgba(255,255,255,.35)", color: "inherit" }} onClick={() => setModal("link")}><Icon name="plus" size={16} />أضف رابطاً</button>
           </div>
         </section>
+
+        {isAdmin && (
+          <Link href="/admin" className="vc cd hov" style={{ display: "flex", alignItems: "center", gap: 14, padding: "16px 20px", color: "inherit", textDecoration: "none", border: "1.5px solid rgba(201,162,75,.45)" }}>
+            <span className="icn" style={{ background: "rgba(201,162,75,.16)", color: "#C9A24B" }}><Icon name="shield" /></span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <b style={{ fontWeight: 600, fontSize: 17, display: "block" }}>لوحة التحكم</b>
+              <small className="mut">{adminUnread > 0 ? `${adminUnread} ${adminUnread === 1 ? "رسالة جديدة" : "رسائل جديدة"} بانتظارك` : "الرسائل، المستخدمون، الحظر، الإحصائيات"}</small>
+            </span>
+            {adminUnread > 0 && <span className="chip gold">{adminUnread}</span>}
+            <Icon name="send" size={20} />
+          </Link>
+        )}
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div className="seg" role="tablist" aria-label="أقسام الملف" style={{ minWidth: 300, gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>

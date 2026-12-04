@@ -6,6 +6,7 @@ import { Icon, Lockup, ThemeToggle, Toast } from "./ui";
 import { CvDoc, CvThumb, LetterDoc } from "./Docs";
 import { Bubbles, ReplyBox } from "./ThreadPage";
 import { createClient } from "@/lib/supabase/client";
+import { ADMIN_CH, ping, threadCh, useLive, whenVisible } from "@/lib/live";
 import { KIND_LABEL, STATUS_LABEL, onDay, when, type Kind, type Thread } from "@/lib/threads";
 import type { CvData, Lang, Pkg } from "@/lib/types";
 
@@ -37,7 +38,9 @@ export default function Admin({ email }: { email: string }) {
 
   const go = (t: Tab, extra = "") => { setTab(t); router.replace(`/admin?tab=${t}${extra}`); };
 
-  useEffect(() => { sb.rpc("admin_stats").then(({ data }) => setUnread((data as Stats | null)?.threads_unread || 0)); }, [sb, tab]);
+  const countUnread = useCallback(() => sb.rpc("admin_stats").then(({ data }) => setUnread((data as Stats | null)?.threads_unread || 0)), [sb]);
+  useEffect(() => { countUnread(); }, [countUnread, tab]);
+  useEffect(() => { addEventListener("athar-admin", countUnread); return () => removeEventListener("athar-admin", countUnread); }, [countUnread]);
 
   return (
     <>
@@ -51,8 +54,8 @@ export default function Admin({ email }: { email: string }) {
           </div>
         </div>
       </header>
-      <main className="wrap" style={{ padding: "26px 32px 80px", display: "flex", flexDirection: "column", gap: 18 }}>
-        <div className="seg" role="tablist" aria-label="أقسام لوحة التحكم" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))", maxWidth: 620 }}>
+      <main className="wrap" style={{ padding: "26px 32px calc(var(--tabh, 0px) + 60px)", display: "flex", flexDirection: "column", gap: 18 }}>
+        <div className="seg dsk" role="tablist" aria-label="أقسام لوحة التحكم" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))", maxWidth: 620 }}>
           {TABS.map((t) => (
             <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => go(t.id)}>
               {t.label}{t.id === "msgs" && unread > 0 && <span className="chip" style={{ marginInlineStart: 6, padding: "1px 8px", background: "#C9A24B", color: "#0A1A33" }}>{unread}</span>}
@@ -64,6 +67,19 @@ export default function Admin({ email }: { email: string }) {
         {tab === "bans" && <Bans sb={sb} toast={setToast} />}
         {tab === "stats" && <StatsView sb={sb} />}
       </main>
+      <nav className="tabbar" aria-label="أقسام لوحة التحكم">
+        {TABS.map((t) => {
+          const on = tab === t.id;
+          return (
+            <button key={t.id} type="button" onClick={() => go(t.id)} aria-current={on ? "page" : undefined}
+              style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "6px 0", minHeight: 52, color: on ? "var(--fg)" : "var(--mut)", fontSize: 11.5, fontWeight: on ? 600 : 500, background: "none", border: 0, font: "inherit", cursor: "pointer", position: "relative" }}>
+              <span style={{ width: 52, height: 30, borderRadius: 99, display: "grid", placeItems: "center", background: on ? "var(--seg)" : "transparent" }}><Icon name={t.icon} /></span>
+              {t.label}
+              {t.id === "msgs" && unread > 0 && <span style={{ position: "absolute", top: 2, insetInlineStart: "calc(50% + 8px)", minWidth: 18, height: 18, borderRadius: 9, background: "#C9A24B", color: "#0A1A33", fontSize: 11, fontWeight: 700, display: "grid", placeItems: "center", padding: "0 5px" }}>{unread}</span>}
+            </button>
+          );
+        })}
+      </nav>
       {toast && <Toast msg={toast} onDone={() => setToast("")} />}
     </>
   );
@@ -89,13 +105,22 @@ function Messages({ sb, toast, onUnread }: { sb: SB; toast: (m: string) => void;
   }, [sb, filter, toast, onUnread]);
   useEffect(() => { load(); }, [load]);
 
-  useEffect(() => {
-    if (!sel) { setTh(null); return; }
-    sb.rpc("admin_thread", { p_id: sel }).then(({ data }) => {
-      setTh(data as Thread & { user_id: string | null });
-      setRows((l) => l?.map((r) => (r.id === sel ? { ...r, admin_unread: false } : r)) || l);
-    });
-  }, [sb, sel]);
+  /** فتح/تحديث المحادثة المختارة؛ لو فيه رسالة جديدة انقرأت الحين نبلّغ المستخدم («قُرئت») */
+  const openThread = useCallback(async (id: string) => {
+    const { data } = await sb.rpc("admin_thread", { p_id: id });
+    const d = data as (Thread & { user_id: string | null }) | null;
+    setTh(d);
+    if (d?.changed) ping([threadCh(d.token)], { kind: "read" });
+    setRows((l) => l?.map((r) => (r.id === id ? { ...r, admin_unread: false } : r)) || l);
+  }, [sb]);
+  useEffect(() => { if (!sel) setTh(null); else openThread(sel); }, [sel, openThread]);
+
+  // تحديث فوري: رسالة جديدة، رد، قراءة، أو تفاعل من المستخدم
+  useLive([ADMIN_CH], (_t, p) => {
+    load();
+    if (p.id && p.id === sel) whenVisible(() => openThread(p.id!));
+    else if (p.kind === "new" || p.kind === "reply") toast(p.kind === "new" ? "وصلتك رسالة جديدة" : "وصلك رد جديد");
+  });
 
   const pick = (id: string | null) => { setSel(id); router.replace(id ? `/admin?tab=msgs&t=${id}` : "/admin?tab=msgs"); };
 
@@ -105,9 +130,18 @@ function Messages({ sb, toast, onUnread }: { sb: SB; toast: (m: string) => void;
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { toast(j.error || "تعذّر الإرسال."); return false; }
     setTh({ ...j.thread, user_id: th.user_id });
+    ping([threadCh(th.token)], { kind: "reply" });
     toast(j.mailed ? "أُرسل الرد، ووصله تنبيه على بريده." : "حُفظ الرد، لكن تعذّر إرسال الإيميل.");
     load();
     return true;
+  }
+
+  async function react(id: number, emoji: string) {
+    if (!th) return;
+    const { data, error } = await sb.rpc("admin_react", { p_msg: id, p_emoji: emoji });
+    if (error) return toast("تعذّر التفاعل.");
+    setTh(data as Thread & { user_id: string | null });
+    ping([threadCh(th.token)], { kind: "react" });
   }
 
   async function setStatus(s: "open" | "closed" | "archived" | "delete" | "unread") {
@@ -168,8 +202,8 @@ function Messages({ sb, toast, onUnread }: { sb: SB; toast: (m: string) => void;
               <button className="bt b3 sg" onClick={() => setStatus("unread")} title="تعليم كغير مقروءة">غير مقروءة</button>
               <button className="bt b3 sg" style={{ color: "#E5867A" }} onClick={() => setStatus("delete")} aria-label="حذف المحادثة"><Icon name="trash" size={18} /></button>
             </div>
-            <div style={{ flex: 1, overflowY: "auto", padding: "18px 20px", maxHeight: "calc(100dvh - 380px)", minHeight: 240 }}>
-              <Bubbles messages={th.messages} me="admin" adminName="أنت" userName={th.name} />
+            <div data-scroll style={{ flex: 1, overflowY: "auto", padding: "18px 20px", maxHeight: "calc(100dvh - 380px)", minHeight: 300 }}>
+              <Bubbles messages={th.messages} me="admin" adminName="أنت" userName={th.name} readAt={th.user_read_at} onReact={react} />
             </div>
             <div style={{ padding: "12px 20px 16px", borderTop: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 6 }}>
               <ReplyBox onSend={reply} placeholder={`ردّك على ${th.name}… (Ctrl+Enter للإرسال)`} />

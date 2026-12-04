@@ -42,6 +42,7 @@ export default function Contact() {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "تعذّر الإرسال.");
       setDone(j);
+      window.dispatchEvent(new Event("athar-msgs-new"));
     } catch (x) {
       setErr((x as Error).message || "تعذّر الإرسال، حاول مرة ثانية.");
     } finally { setBusy(false); }

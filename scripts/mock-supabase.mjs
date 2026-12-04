@@ -13,22 +13,26 @@ const threads = []; const bans = new Map(); const ADMIN = "studionoreplay00@gmai
 const mask = (e) => e[0] + "****@" + e.split("@")[1];
 const tj = (t, full) => ({ ...t, email: full ? t.email : mask(t.email), registered: !!t.user_id, expires_at: t.user_id ? null : new Date(Date.parse(t.last_message_at) + 30 * 864e5).toISOString(), messages: t.messages });
 const isAdmin = (id) => id && users.get(id)?.email === ADMIN;
+let mid = 1; const msg = (sender, body) => ({ id: mid++, sender, body: body.trim(), at: new Date().toISOString(), react_user: null, react_admin: null });
+const auth = (t, email, id) => { if (!t) return { error: "not_found" }; if (id && (t.user_id === id || users.get(id)?.email === t.email)) return null; if (!email) return { error: "need_email" }; if (email.trim().toLowerCase() !== t.email) { t.fails = (t.fails || 0) + 1; return { error: "wrong_email", tries_left: 5 - t.fails }; } return null; };
 function rpc(name, a, id) {
   const now = new Date().toISOString(); const tok = (x) => threads.find((t) => t.token === x);
   switch (name) {
     case "is_admin": return !!isAdmin(id);
     case "is_email_banned": return bans.has((a.p_email || "").toLowerCase());
-    case "contact_create": { if ((a.p_body || "").trim().length < 5) return { error: "bad_body" }; const t = { id: randomUUID(), token: randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "").slice(0, 16), user_id: id || null, email: a.p_email.toLowerCase(), name: a.p_name, kind: a.p_kind, status: "open", admin_unread: true, user_unread: false, created_at: now, last_message_at: now, messages: [{ sender: "user", body: a.p_body.trim(), at: now }] }; threads.push(t); return { id: t.id, token: t.token, registered: !!id }; }
-    case "thread_peek": { const t = tok(a.p_token); return t ? { email: mask(t.email), name: t.name } : null; }
-    case "thread_open": { const t = tok(a.p_token); if (!t) return null; t.user_unread = false; return tj(t); }
-    case "thread_user_reply": { const t = tok(a.p_token); if (!t) return { error: "not_found" }; if (t.status === "closed") return { error: "closed" }; t.messages.push({ sender: "user", body: a.p_body.trim(), at: now }); t.admin_unread = true; t.last_message_at = now; return { id: t.id, name: t.name, email: t.email, kind: t.kind, thread: tj(t) }; }
+    case "contact_create": { if ((a.p_body || "").trim().length < 5) return { error: "bad_body" }; const t = { id: randomUUID(), token: randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "").slice(0, 16), user_id: id || null, email: a.p_email.toLowerCase(), name: a.p_name, kind: a.p_kind, status: "open", admin_unread: true, user_unread: false, created_at: now, last_message_at: now, messages: [msg("user", a.p_body)], user_read_at: null, admin_read_at: null }; threads.push(t); return { id: t.id, token: t.token, registered: !!id }; }
+    case "thread_peek": { const t = tok(a.p_token); return t ? { email: mask(t.email), name: t.name, owner: !!id && (t.user_id === id || users.get(id)?.email === t.email), locked: false } : null; }
+    case "thread_open": { const t = tok(a.p_token); if (!t) return null; const au = auth(t, a.p_email, id); if (au) return au; const was = t.user_unread; t.user_unread = false; if (was || !t.user_read_at) t.user_read_at = now; return { ...tj(t), changed: was }; }
+    case "thread_user_reply": { const t = tok(a.p_token); if (!t) return { error: "not_found" }; const au = auth(t, a.p_email, id); if (au) return au; if (t.status === "closed") return { error: "closed" }; t.messages.push(msg("user", a.p_body)); t.admin_unread = true; t.user_read_at = now; t.last_message_at = now; return { id: t.id, name: t.name, email: t.email, kind: t.kind, thread: tj(t) }; }
+    case "thread_user_react": { const t = tok(a.p_token); const au = auth(t, a.p_email, id); if (au) return au; const m = t.messages.find((x) => x.id === a.p_msg); m.react_user = m.react_user === a.p_emoji ? null : a.p_emoji; return tj(t); }
     case "my_threads": { const em = users.get(id)?.email; return threads.filter((t) => t.user_id === id || t.email === em).map((t) => ({ token: t.token, kind: t.kind, status: t.status, user_unread: t.user_unread, last_message_at: t.last_message_at, last: t.messages.at(-1).body, last_sender: t.messages.at(-1).sender })); }
   }
   if (!isAdmin(id)) return { error: "forbidden" };
   switch (name) {
     case "admin_threads": return threads.filter((t) => a.p_status === "all" || t.status === a.p_status).map((t) => ({ ...tj(t, true), last: t.messages.at(-1).body, last_sender: t.messages.at(-1).sender, count: t.messages.length }));
-    case "admin_thread": { const t = threads.find((x) => x.id === a.p_id); if (!t) return null; t.admin_unread = false; return { ...tj(t, true), user_id: t.user_id }; }
-    case "admin_reply": { const t = threads.find((x) => x.id === a.p_id); t.messages.push({ sender: "admin", body: a.p_body.trim(), at: now }); t.user_unread = true; t.last_message_at = now; return { email: t.email, name: t.name, token: t.token, registered: !!t.user_id, thread: tj(t, true) }; }
+    case "admin_thread": { const t = threads.find((x) => x.id === a.p_id); if (!t) return null; const was = t.admin_unread; t.admin_unread = false; if (was || !t.admin_read_at) t.admin_read_at = now; return { ...tj(t, true), user_id: t.user_id, changed: was }; }
+    case "admin_react": { const t = threads.find((x) => x.messages.some((m) => m.id === a.p_msg)); const m = t.messages.find((x) => x.id === a.p_msg); m.react_admin = m.react_admin === a.p_emoji ? null : a.p_emoji; return { ...tj(t, true), user_id: t.user_id }; }
+    case "admin_reply": { const t = threads.find((x) => x.id === a.p_id); t.messages.push(msg("admin", a.p_body)); t.admin_read_at = now; t.user_unread = true; t.last_message_at = now; return { email: t.email, name: t.name, token: t.token, registered: !!t.user_id, thread: tj(t, true) }; }
     case "admin_thread_set": { const i = threads.findIndex((x) => x.id === a.p_id); if (a.p_status === "delete") threads.splice(i, 1); else if (a.p_status === "unread") threads[i].admin_unread = true; else threads[i].status = a.p_status; return null; }
     case "admin_users": { const rows = [...users.values()].map((x) => ({ id: x.id, email: x.email, name: db.profiles.find((p) => p.id === x.id)?.full_name, created_at: x.created, last_sign_in_at: now, confirmed: true, provider: "email", files: db.packages.filter((k) => k.user_id === x.id).length })); return { total: rows.length, rows }; }
     case "admin_user": { const x = users.get(a.p_id); const pr = db.profiles.find((p) => p.id === x.id); return { id: x.id, email: x.email, created_at: x.created, last_sign_in_at: now, provider: "email", is_admin: x.email === ADMIN, profile: pr, packages: db.packages.filter((k) => k.user_id === x.id), threads: threads.filter((t) => t.email === x.email).map((t) => ({ id: t.id, kind: t.kind, status: t.status, last_message_at: t.last_message_at })) }; }
@@ -53,7 +57,8 @@ http.createServer(async (req, res) => {
   if (p.startsWith("/storage/v1/object/")) { const key = p.replace("/storage/v1/object/", ""); if (req.method === "DELETE") { body().prefixes?.forEach((k) => files.delete("uploads/" + k)); return send(res, 200, []); } const id = who(req); if (!id || key.split("/")[1] !== id) return send(res, 403, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" }); files.set(key, raw); return send(res, 200, { Key: key, Id: randomUUID() }); }
   // rpc (محاكاة دوال التواصل ولوحة التحكم)
   const fn = p.match(/^\/rest\/v1\/rpc\/(\w+)$/);
-  if (fn) { const r = rpc(fn[1], body(), who(req)); return r && r.error ? send(res, 400, { message: r.error, code: "P0001" }) : send(res, 200, r === undefined ? null : r); }
+  if (fn) { const r = rpc(fn[1], body(), who(req)); return r && r.error && !["thread_open", "thread_user_reply", "thread_user_react"].includes(fn[1]) ? send(res, 400, { message: r.error, code: "P0001" }) : send(res, 200, r === undefined ? null : r); }
+  if (p === "/realtime/v1/api/broadcast") return send(res, 202, {});
   // rest
   const m = p.match(/^\/rest\/v1\/(\w+)$/);
   if (m) {
