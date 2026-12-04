@@ -216,7 +216,7 @@ export default function Home({ loggedIn, demo, firstName: fn0, pkgs: pk0, avatar
             </div>
             <Ctas />
             <div className="mut" style={{ display: "flex", gap: 20, fontSize: 14, flexWrap: "wrap" }}>
-              <Link href="/privacy" style={{ color: "inherit" }}>الخصوصية</Link><span>الشروط</span><a href="mailto:hello@athar.app" style={{ color: "inherit" }}>تواصل معنا</a><span>© 2026 أثر | ATHAR</span>
+              <Link href="/privacy" style={{ color: "inherit" }}>الخصوصية</Link><Link href="/terms" style={{ color: "inherit" }}>الشروط</Link><a href="mailto:hello@athar.app" style={{ color: "inherit" }}>تواصل معنا</a><span>© 2026 أثر | ATHAR</span>
             </div>
           </div>
         </footer>

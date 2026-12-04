@@ -156,7 +156,7 @@ export default function AuthPanel({ next = "/profile", initial = "login", onClos
           {view === "signup" && <small className="mut" style={{ fontSize: 13, marginTop: -8 }}>8 أحرف على الأقل.</small>}
           {err && <p role="alert" style={{ margin: 0, color: "#E5867A", fontSize: 14 }}>{err}</p>}
           {primary(view === "login" ? "دخول" : "إنشاء الحساب")}
-          {view === "signup" && <p className="mut" style={{ margin: 0, fontSize: 12.5, textAlign: "center" }}>بإنشاء الحساب توافق على الشروط وسياسة الخصوصية.</p>}
+          {view === "signup" && <p className="mut" style={{ margin: 0, fontSize: 12.5, textAlign: "center" }}>بإنشاء الحساب توافق على <a href="/terms" target="_blank" style={{ color: "inherit" }}>الشروط</a> و<a href="/privacy" target="_blank" style={{ color: "inherit" }}>سياسة الخصوصية</a>.</p>}
           <button type="button" className="bt b3" style={{ width: "100%", borderStyle: "dashed" }} onClick={() => { setErr(""); setEmail(""); setPass(""); setView("demo"); }}>
             <Icon name="eye" size={18} />جرّب بالحساب التجريبي
           </button>
