@@ -17,6 +17,7 @@ function arError(msg: string): string {
   const m = msg.toLowerCase();
   if (m.includes("invalid login")) return "البريد أو كلمة المرور غير صحيحة.";
   if (m.includes("already registered")) return "هذا البريد مسجّل من قبل. سجّل الدخول بدلاً من ذلك.";
+  if (m.includes("banned_email") || m.includes("database error saving new user")) return "هذا البريد محظور من التسجيل في أثر بسبب مخالفة شروط الاستخدام.";
   if (m.includes("password should be")) return "كلمة المرور قصيرة. استخدم 8 أحرف على الأقل.";
   if (m.includes("token has expired") || m.includes("invalid")) return "الرمز غير صحيح أو انتهت صلاحيته.";
   if (m.includes("rate limit")) return "محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.";
@@ -53,6 +54,8 @@ export default function AuthPanel({ next = "/profile", initial = "login", onClos
 
   const signup = () => run(async () => {
     if (pass.length < 8) throw new Error("password should be");
+    const { data: banned } = await sb.rpc("is_email_banned", { p_email: email });
+    if (banned) throw new Error("banned_email");
     const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { full_name: name }, emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}` } });
     if (error) throw error;
     if (data.session) go(); else { setSent(false); setView("verify"); }

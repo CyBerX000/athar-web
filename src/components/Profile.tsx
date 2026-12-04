@@ -12,11 +12,17 @@ import * as demoMode from "@/lib/demo";
 import { counts, emptyCv } from "@/lib/cv";
 import { useInstall } from "@/lib/pwa";
 import type { CvData, Pkg } from "@/lib/types";
+import { KIND_LABEL, STATUS_LABEL, when, type Kind } from "@/lib/threads";
+
+type MyThread = { token: string; kind: Kind; status: "open" | "closed" | "archived"; user_unread: boolean; last_message_at: string; last: string; last_sender: "user" | "admin" };
 
 export default function Profile() {
   const router = useRouter();
   const sp = useSearchParams();
-  const [tab, setTab] = useState<"files" | "data">(sp.get("tab") === "data" ? "data" : "files");
+  const tabOf = (v: string | null) => (v === "data" ? "data" : v === "msgs" ? "msgs" : "files");
+  const [tab, setTab] = useState<"files" | "data" | "msgs">(tabOf(sp.get("tab")));
+  const [threads, setThreads] = useState<MyThread[] | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [pkgs, setPkgs] = useState<Pkg[] | null>(null);
   const [cv, setCvState] = useState<CvData>(emptyCv());
   const [email, setEmail] = useState("");
@@ -37,6 +43,10 @@ export default function Profile() {
     getProfile().then(async (p) => { if (p?.cv?.personal) setCvState(p.cv); setAvatarSrc(await avatarUrl(p)); });
     me().then((u) => setEmail(u?.email || ""));
     setIsDemo(demoMode.active());
+    if (!demoMode.active()) {
+      createClient().rpc("is_admin").then(({ data }) => setIsAdmin(!!data));
+      createClient().rpc("my_threads").then(({ data }) => setThreads((data as MyThread[]) || []));
+    }
   }, []);
 
   async function pickAvatar(f: File | undefined) {
@@ -46,7 +56,12 @@ export default function Profile() {
     catch (e) { setToast((e as Error).message === "not-image" ? "اختر ملف صورة." : (e as Error).message === "too-big" ? "الصورة أكبر من 12MB." : "تعذّر رفع الصورة."); }
     finally { setAvBusy(false); }
   }
-  useEffect(() => { setTab(sp.get("tab") === "data" ? "data" : "files"); }, [sp]);
+  useEffect(() => { setTab(tabOf(sp.get("tab"))); }, [sp]);
+  useEffect(() => {
+    if (tab !== "msgs" || threads !== null) return;
+    if (demoMode.active()) { setThreads([]); return; }
+    createClient().rpc("my_threads").then(({ data }) => setThreads((data as MyThread[]) || []));
+  }, [tab, threads]);
 
   const setCv = (next: CvData) => { setCvState(next); saveProfileCv(next).catch(() => setToast("تعذّر الحفظ.")); };
   const P = cv.personal;
@@ -86,6 +101,7 @@ export default function Profile() {
             <Link href="/profile" aria-current="page" style={{ color: "var(--fg)", fontWeight: 600, textDecoration: "none", borderBottom: "2px solid #C9A24B", paddingBottom: 4 }}>ملفاتي</Link>
           </nav>
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            {isAdmin && <Link className="bt sg" href="/admin" style={{ background: "rgba(201,162,75,.16)", color: "#C9A24B" }}>لوحة التحكم</Link>}
             <ThemeToggle />
             <button className="bt ib" aria-label="حسابي" style={{ borderRadius: "50%", fontWeight: 600 }} onClick={() => { setTab("data"); document.getElementById("account")?.scrollIntoView({ behavior: "smooth" }); }}>{avatarSrc ? <img src={avatarSrc} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /> : name.slice(0, 1) || <Icon name="user" />}</button>
           </div>
@@ -134,9 +150,10 @@ export default function Profile() {
         </section>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <div className="seg" role="tablist" aria-label="أقسام الملف" style={{ minWidth: 300 }}>
+          <div className="seg" role="tablist" aria-label="أقسام الملف" style={{ minWidth: 300, gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
             <button role="tab" aria-selected={tab === "files"} onClick={() => { setTab("files"); router.replace("/profile"); }}>ملفاتي المحفوظة</button>
             <button role="tab" aria-selected={tab === "data"} onClick={() => { setTab("data"); router.replace("/profile?tab=data"); }}>بياناتي</button>
+            <button role="tab" aria-selected={tab === "msgs"} onClick={() => { setTab("msgs"); router.replace("/profile?tab=msgs"); }}>رسائلي{threads?.some((t) => t.user_unread) && <span className="fdot" aria-label="رد جديد" />}</button>
           </div>
           <div className="dsk" style={{ display: "flex" }}>{ctas}</div>
         </div>
@@ -199,6 +216,38 @@ export default function Profile() {
                   </article>
                 );
               })}
+            </div>
+          )
+        )}
+
+        {tab === "msgs" && (
+          threads === null ? <p className="mut">لحظة…</p> : threads.length === 0 ? (
+            <div className="vc cd" style={{ padding: 36, textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+              <span className="icn"><Icon name="chat" /></span>
+              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>ما عندك رسائل</h2>
+              <p className="mut" style={{ margin: 0 }}>عندك استفسار أو اقتراح أو واجهتك مشكلة؟ راسلنا، والمحادثة تنحفظ هنا.</p>
+              <Link className="bt b1 sg" href="/contact">تواصل معنا</Link>
+            </div>
+          ) : (
+            <div className="vc cd" style={{ overflow: "hidden" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 18px" }}>
+                <b style={{ flex: 1, fontWeight: 600 }}>محادثاتك مع فريق أثر</b>
+                <Link className="bt b3 sg" href="/contact"><Icon name="plus" size={16} />رسالة جديدة</Link>
+              </div>
+              {threads.map((t) => (
+                <Link key={t.token} href={`/m/${t.token}?open=1`} className="hov" style={{ display: "flex", gap: 14, alignItems: "center", padding: "14px 18px", borderTop: "1px solid var(--line)", color: "inherit", textDecoration: "none" }}>
+                  <span className="icn" style={{ width: 40, height: 40 }}><Icon name="chat" size={19} /></span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <b style={{ fontWeight: 600 }}>{KIND_LABEL[t.kind]}</b>
+                      {t.user_unread && <span className="chip" style={{ background: "rgba(201,162,75,.18)", color: "#C9A24B" }}>رد جديد</span>}
+                      {t.status !== "open" && <span className="chip">{STATUS_LABEL[t.status]}</span>}
+                    </span>
+                    <span className="mut" style={{ display: "block", fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.last_sender === "admin" ? "فريق أثر: " : "أنت: "}{t.last}</span>
+                  </span>
+                  <small className="mut" style={{ flex: "none" }}>{when(t.last_message_at)}</small>
+                </Link>
+              ))}
             </div>
           )
         )}

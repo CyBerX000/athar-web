@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED = ["/start", "/review", "/result", "/profile"];
+const PROTECTED = ["/start", "/review", "/result", "/profile", "/admin"];
 
 export async function middleware(request: NextRequest) {
   // الحساب التجريبي: يتجاوز Supabase تماماً ما دامت الجلسة لم تنتهِ

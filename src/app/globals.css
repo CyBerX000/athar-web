@@ -279,3 +279,20 @@ nav.dsk, ol.dsk { display: flex; align-items: center; }
 @media (min-width: 681px) { .mob.kwm { display: none !important; } }
 /* على الجوال: التنبيه فوق الشريط السفلي الثابت (الأزرار وشريط التنقل) بدل ما يغطيه */
 @media (max-width: 680px) { .toast { bottom: calc(108px + env(safe-area-inset-bottom)); width: max-content; } }
+
+/* لوحة التحكم */
+.adm-split { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 18px; align-items: start; }
+.adm-list { max-height: calc(100dvh - 260px); overflow-y: auto; }
+.adm-row { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: start; padding: 14px 16px; border: 0; border-top: 1px solid var(--line); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.adm-row:hover, .adm-row[aria-current="true"] { background: var(--seg); }
+.adm-dot { width: 9px; height: 9px; border-radius: 50%; background: #C9A24B; flex: none; margin-top: 7px; box-shadow: 0 0 0 3px rgba(201,162,75,.22); }
+.adm-tile { padding: 20px 22px; display: flex; flex-direction: column; gap: 4px; }
+.adm-tile b { font-size: 30px; font-weight: 600; line-height: 1.2; }
+.adm-bars { display: flex; align-items: flex-end; gap: 6px; height: 120px; }
+.adm-bars span { flex: 1; background: linear-gradient(180deg, #4FB3F6, #143266); border-radius: 6px 6px 2px 2px; min-height: 3px; }
+@media (max-width: 860px) {
+  .adm-split { grid-template-columns: 1fr; }
+  .adm-split[data-open="true"] > .adm-side { display: none; }
+  .adm-split[data-open="false"] > .adm-main { display: none; }
+  .adm-list { max-height: none; }
+}
