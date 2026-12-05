@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Icon } from "./ui";
 import { createClient } from "@/lib/supabase/client";
 import * as demoMode from "@/lib/demo";
+import { sfx } from "@/lib/sound";
 import { ADMIN_CH, threadCh, useLive, type Ping } from "@/lib/live";
 
 type Mine = { token: string; user_unread: boolean; last_sender: "user" | "admin" };
@@ -50,6 +51,7 @@ export default function LiveNotify() {
     setBar({ text: p.kind === "new" ? "رسالة جديدة في لوحة التحكم" : "رد جديد على محادثة", href: `/admin?tab=msgs${p.id ? `&t=${p.id}` : ""}` });
   });
 
+  useEffect(() => { if (bar) sfx.notify(); }, [bar]);
   useEffect(() => { if (!bar) return; const t = setTimeout(() => setBar(null), 9000); return () => clearTimeout(t); }, [bar]);
 
   if (!bar) return null;

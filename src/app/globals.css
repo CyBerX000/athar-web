@@ -442,3 +442,10 @@ nav.dsk, ol.dsk { display: flex; align-items: center; }
   .hd-score .mut { font-size: 10.5px !important; }
 }
 @media (prefers-reduced-motion: reduce) { .hd-caret, .hd-steps span.on::after { animation: none; } }
+
+/* مفتاح تشغيل/إيقاف */
+.sw { position: relative; width: 50px; height: 30px; border-radius: 99px; border: 0; padding: 0; background: var(--inb); cursor: pointer; flex: none; transition: background .2s; }
+.sw i { position: absolute; top: 3px; inset-inline-start: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.25); transition: inset-inline-start .2s; }
+.sw.on { background: #C9A24B; }
+.sw.on i { inset-inline-start: 23px; }
+.sw:focus-visible { outline: 2px solid #4FB3F6; outline-offset: 2px; }

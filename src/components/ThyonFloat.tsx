@@ -87,6 +87,9 @@ export default function ThyonFloat() {
     return () => T.forEach(clearTimeout);
   }, [path, reduce, mobile]);
 
+  // صوت الظهور والاختفاء الإلكتروني
+  useEffect(() => { if (phase === "peek") sfx.appear(); else if (phase === "out") sfx.vanish(); }, [phase]);
+
   const openChat = useCallback(() => {
     setPhase("dot");
     // صفحة النتيجة تفتح محادثة التعديل نفسها

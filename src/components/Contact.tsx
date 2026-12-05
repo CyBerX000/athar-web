@@ -1,4 +1,5 @@
 "use client";
+import { sfx } from "@/lib/sound";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon, Lockup, Mark, ThemeToggle } from "./ui";
@@ -41,7 +42,7 @@ export default function Contact() {
       const r = await fetch("/api/contact", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, email, kind, body, website }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "تعذّر الإرسال.");
-      setDone(j);
+      setDone(j); sfx.send();
       window.dispatchEvent(new Event("athar-msgs-new"));
     } catch (x) {
       setErr((x as Error).message || "تعذّر الإرسال، حاول مرة ثانية.");

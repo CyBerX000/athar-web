@@ -1,4 +1,5 @@
 "use client";
+import { sfx } from "@/lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -169,7 +170,7 @@ export default function ThreadPage({ token }: { token: string }) {
   }
 
   // تحديث فوري: رد أو تفاعل من الإدارة، أو قراءتها لرسالتك
-  useLive(th ? [threadCh(token)] : [], () => whenVisible(() => load(verified.current)));
+  useLive(th ? [threadCh(token)] : [], (_t, p) => { if (p.kind === "reply") sfx.recv(); whenVisible(() => load(verified.current)); });
 
   async function reply(text: string) {
     setErr("");
@@ -177,6 +178,7 @@ export default function ThreadPage({ token }: { token: string }) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { setErr(j.error || "تعذّر الإرسال."); return false; }
     setTh(j.thread);
+    sfx.send();
     ping([ADMIN_CH], { kind: "reply", id: j.id });
     return true;
   }

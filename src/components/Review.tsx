@@ -1,4 +1,5 @@
 "use client";
+import { sfx } from "@/lib/sound";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FlowTop, Icon, Toast } from "./ui";
@@ -76,6 +77,7 @@ export default function Review({ id }: { id: string }) {
       if (!res.ok) { setToast(out.message || "ما قدرنا ننشئ ملفاتك. أعد المحاولة."); setBusy(false); return; }
       await updatePkg(id, { cv: out.cv, docs: out.docs, ats: out.ats, status: "ready", review: R });
       await saveProfileCv(out.cv).catch(() => {});
+      sfx.success();
       router.push(`/result/${id}`);
     } catch {
       setToast("ما قدرنا ننشئ ملفاتك. أعد المحاولة.");

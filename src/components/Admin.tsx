@@ -1,4 +1,5 @@
 "use client";
+import { sfx } from "@/lib/sound";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -127,8 +128,8 @@ function Messages({ sb, toast, onUnread }: { sb: SB; toast: (m: string) => void;
   // تحديث فوري: رسالة جديدة، رد، قراءة، أو تفاعل من المستخدم
   useLive([ADMIN_CH], (_t, p) => {
     load();
-    if (p.id && p.id === sel) whenVisible(() => openThread(p.id!));
-    else if (p.kind === "new" || p.kind === "reply") toast(p.kind === "new" ? "وصلتك رسالة جديدة" : "وصلك رد جديد");
+    if (p.id && p.id === sel) { if (p.kind === "reply") sfx.recv(); whenVisible(() => openThread(p.id!)); }
+    else if (p.kind === "new" || p.kind === "reply") { sfx.notify(); toast(p.kind === "new" ? "وصلتك رسالة جديدة" : "وصلك رد جديد"); }
   });
 
   const pick = (id: string | null) => { setSel(id); router.replace(id ? `/admin?tab=msgs&t=${id}` : "/admin?tab=msgs"); };
@@ -139,6 +140,7 @@ function Messages({ sb, toast, onUnread }: { sb: SB; toast: (m: string) => void;
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { toast(j.error || "تعذّر الإرسال."); return false; }
     setTh({ ...j.thread, user_id: th.user_id });
+    sfx.send();
     ping([threadCh(th.token)], { kind: "reply" });
     toast(j.mailed ? "أُرسل الرد، ووصله تنبيه على بريده." : "حُفظ الرد، لكن تعذّر إرسال الإيميل.");
     load();

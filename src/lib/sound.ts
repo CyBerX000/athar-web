@@ -4,10 +4,17 @@ import { useEffect, useState } from "react";
 /**
  * أصوات المحادثة: مولّدة بـ Web Audio (بدون ملفات، خفيفة جداً).
  * إرسال: نقرة صاعدة · استلام: رنّة ناعمة بنغمتين · تفكير: نبضات إلكترونية هادئة.
- * المستخدم يقدر يكتمها، ونتذكر اختياره.
+ * تنبيه: رسالة جديدة · نجاح: السيرة جاهزة · ظهور ثيون: صوت إلكتروني خفيف.
+ * المستخدم يقدر يكتمها كلها (من الإعدادات في حسابه أو زر 🔊 في المحادثة)، ونتذكر اختياره.
  */
 const KEY = "athar-sound";
 let ctx: AudioContext | null = null;
+// بعض الأصوات (مثل ظهور ثيون) ما تشتغل إلا بعد أول تفاعل، عشان ما نفاجئ أحد أول ما يدخل
+let touched = false;
+if (typeof window !== "undefined") {
+  const mark = () => { touched = true; removeEventListener("pointerdown", mark, true); removeEventListener("keydown", mark, true); };
+  addEventListener("pointerdown", mark, true); addEventListener("keydown", mark, true);
+}
 const subs = new Set<(on: boolean) => void>();
 
 export function soundOn() {
@@ -62,6 +69,37 @@ export const sfx = {
     const t = c.currentTime;
     tone(c, 988, t, 0.22, 0.07, "triangle");
     tone(c, 1480, t + 0.1, 0.32, 0.06, "sine");
+  },
+  /** تنبيه: رسالة جديدة من فريق أثر (أو للإدارة: رسالة من مستخدم) */
+  notify() {
+    const c = ac(); if (!c) return;
+    const t = c.currentTime;
+    tone(c, 784, t, 0.16, 0.07, "sine");
+    tone(c, 1175, t + 0.13, 0.16, 0.06, "sine");
+    tone(c, 1568, t + 0.26, 0.42, 0.05, "triangle");
+  },
+  /** نجاح: السيرة والرسالة جاهزة */
+  success() {
+    const c = ac(); if (!c) return;
+    const t = c.currentTime;
+    [523, 659, 784, 1047].forEach((f, i) => tone(c, f, t + i * 0.09, i === 3 ? 0.6 : 0.22, 0.06, "triangle"));
+    tone(c, 2093, t + 0.36, 0.5, 0.02, "sine");
+  },
+  /** ظهور ثيون (glitch): زقزقة إلكترونية قصيرة، بعد أول تفاعل فقط */
+  appear() {
+    if (!touched) return;
+    const c = ac(); if (!c) return;
+    const t = c.currentTime;
+    tone(c, 1800, t, 0.04, 0.018, "square", 2600);
+    tone(c, 900, t + 0.05, 0.04, 0.016, "square", 1400);
+    tone(c, 1300, t + 0.1, 0.09, 0.02, "sine", 2200);
+  },
+  /** اختفاء ثيون */
+  vanish() {
+    if (!touched) return;
+    const c = ac(); if (!c) return;
+    const t = c.currentTime;
+    tone(c, 1600, t, 0.12, 0.015, "square", 300);
   },
   /** نبضة تفكير واحدة */
   blip(i: number) {

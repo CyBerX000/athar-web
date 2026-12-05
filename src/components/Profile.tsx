@@ -13,6 +13,7 @@ import * as demoMode from "@/lib/demo";
 import { counts, emptyCv } from "@/lib/cv";
 import { useInstall } from "@/lib/pwa";
 import type { CvData, Pkg } from "@/lib/types";
+import { sfx, useSoundOn } from "@/lib/sound";
 import { KIND_LABEL, STATUS_LABEL, when, type Kind } from "@/lib/threads";
 
 type MyThread = { token: string; kind: Kind; status: "open" | "closed" | "archived"; user_unread: boolean; last_message_at: string; last: string; last_sender: "user" | "admin" };
@@ -35,7 +36,7 @@ export default function Profile() {
   const [savedId, setSavedId] = useState<string | null>(sp.get("saved"));
   const [menu, setMenu] = useState<string | null>(null);
   const [dl, setDl] = useState<Pkg | null>(null);
-  const [modal, setModal] = useState<null | "personal" | "link" | "password" | "privacy" | "ios">(null);
+  const [modal, setModal] = useState<null | "personal" | "link" | "password" | "privacy" | "ios" | "settings">(null);
   const [toast, setToast] = useState("");
   const [theme, toggleTheme] = useTheme();
   const inst = useInstall();
@@ -161,7 +162,10 @@ export default function Profile() {
               </h1>
               <p className="mut" style={{ margin: "4px 0 0" }}>{[P.title.ar || P.title.en, P.city.ar || P.city.en].filter(Boolean).join(" · ") || "أضف مسماك ومدينتك"}</p>
             </div>
-            <button className="bt b3 sg" style={{ background: "rgba(255,255,255,.12)", color: "inherit" }} onClick={() => setModal("personal")}>تعديل الملف</button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className="bt b3 sg" style={{ background: "rgba(255,255,255,.12)", color: "inherit" }} onClick={() => setModal("personal")}>تعديل الملف</button>
+              <button className="bt ib" aria-label="الإعدادات" title="الإعدادات" style={{ background: "rgba(255,255,255,.12)", color: "inherit" }} onClick={() => setModal("settings")}><Icon name="gear" size={20} /></button>
+            </div>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             {P.linkedin && <a className="bt sg" href={P.linkedin} target="_blank" rel="noreferrer" style={{ background: "#fff", color: "#0A1A33" }}>LinkedIn <small style={{ opacity: 0.6 }}>· في السيرة</small></a>}
@@ -339,6 +343,7 @@ export default function Profile() {
       {modal === "personal" && <PersonalModal cv={cv} onClose={() => setModal(null)} onSave={(n) => { setCv(n); setModal(null); setToast("حُفظ ملفك."); }} />}
       {modal === "link" && <LinkModal onClose={() => setModal(null)} onSave={(l) => { setCv({ ...cv, links: [...cv.links, { ...l, inCv: false }] }); setModal(null); }} />}
       {modal === "password" && <PasswordModal onClose={() => setModal(null)} onDone={() => { setModal(null); setToast("تم تغيير كلمة المرور."); }} />}
+      {modal === "settings" && <SettingsModal onClose={() => setModal(null)} />}
       {modal === "privacy" && <PrivacyModal cv={cv} pkgs={pkgs || []} onClose={() => setModal(null)} />}
       {modal === "ios" && (
         <Modal title="ثبّت أثر على شاشتك" onClose={() => setModal(null)}>
@@ -383,6 +388,27 @@ function Row({ title, sub, children }: { title: string; sub: string; children: R
       <div style={{ flex: 1, minWidth: 180 }}><b style={{ fontWeight: 600 }}>{title}</b><div className="mut ltr-auto" style={{ fontSize: 13.5 }}>{sub}</div></div>
       {children}
     </div>
+  );
+}
+
+/** الإعدادات: حالياً الأصوات، ولاحقاً خصوصية الملف (عام/خاص) وغيرها */
+function SettingsModal({ onClose }: { onClose: () => void }) {
+  const [on, toggle] = useSoundOn();
+  return (
+    <Modal title="الإعدادات" onClose={onClose}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <small className="mut" style={{ fontWeight: 600, letterSpacing: ".02em" }}>الأصوات</small>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 0" }}>
+          <span className="icn" style={{ width: 40, height: 40, borderRadius: 12, background: "var(--seg)", flex: "none" }}><Icon name={on ? "vol" : "mute"} size={20} /></span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <b style={{ fontWeight: 600 }}>أصوات الموقع</b>
+            <div className="mut" style={{ fontSize: 13.5, lineHeight: 1.7 }}>أصوات المحادثة مع ثيون، والتنبيهات، وجاهزية السيرة، وظهور ثيون.</div>
+          </div>
+          <button type="button" role="switch" aria-checked={on} aria-label="أصوات الموقع" className={`sw${on ? " on" : ""}`} onClick={() => { toggle(); if (!on) setTimeout(sfx.recv, 30); }}><i /></button>
+        </div>
+        <small className="mut" style={{ fontSize: 12.5 }}>يُحفظ اختيارك على هذا الجهاز.</small>
+      </div>
+    </Modal>
   );
 }
 
