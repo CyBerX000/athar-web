@@ -3,13 +3,14 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-export type Kind = "extract" | "gen" | "chat";
+export type Kind = "extract" | "gen" | "chat" | "help";
 const LIMITS: Record<Kind, number> = {
   extract: Number(process.env.AI_LIMIT_EXTRACT || 8),
   gen: Number(process.env.AI_LIMIT_GEN || 6),
   chat: Number(process.env.AI_LIMIT_CHAT || 60),
+  help: Number(process.env.AI_LIMIT_HELP || 10),
 };
-const KIND_AR: Record<Kind, string> = { extract: "قراءة الملفات", gen: "إنشاء الملفات", chat: "التعديل بالمحادثة" };
+const KIND_AR: Record<Kind, string> = { extract: "قراءة الملفات", gen: "إنشاء الملفات", chat: "التعديل بالمحادثة", help: "أسئلة ثيون" };
 
 // عدّادات الحساب التجريبي: في ذاكرة الخادم لكل جلسة (تقريبية، ويكفي ذلك للتجربة)
 const demoUse = new Map<string, number>();

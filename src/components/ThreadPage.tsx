@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon, Lockup, Mark, ThemeToggle } from "./ui";
+import { Avatar } from "./Thyon";
+import { teamAvatarUrl } from "@/lib/db";
 import { createClient } from "@/lib/supabase/client";
 import { ADMIN_CH, ping, threadCh, useLive, whenVisible } from "@/lib/live";
 import { rpcMessage } from "@/lib/rpc-errors";
@@ -10,9 +12,9 @@ import { KIND_LABEL, REACTIONS, STATUS_LABEL, onDay, when, type Msg, type Thread
 
 /* ───────── فقاعات المحادثة: التفاعلات وإشعار القراءة ─────────
  * me: الطرف اللي يشوف الصفحة. readAt: متى قرأ الطرف الثاني آخر مرة. */
-export function Bubbles({ messages, me, adminName = "فريق أثر", userName, readAt, onReact }: {
+export function Bubbles({ messages, me, adminName = "فريق أثر", userName, readAt, onReact, userAvatar, teamAvatar }: {
   messages: Msg[]; me: "user" | "admin"; adminName?: string; userName?: string; readAt?: string | null;
-  onReact?: (id: number, emoji: string) => void;
+  onReact?: (id: number, emoji: string) => void; userAvatar?: string | null; teamAvatar?: string | null;
 }) {
   const end = useRef<HTMLDivElement>(null);
   const [pick, setPickId] = useState<number | null>(null);
@@ -47,7 +49,10 @@ export function Bubbles({ messages, me, adminName = "فريق أثر", userName,
         return (
           <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: mine ? "flex-start" : "flex-end", gap: 3 }}>
             <small className="mut" style={{ fontSize: 11.5, padding: "0 6px" }}>{m.sender === "admin" ? adminName : userName || "أنت"} · {when(m.at)}</small>
-            <div className="bwrap" style={{ flexDirection: mine ? "row" : "row-reverse" }}>
+            <div className="bwrap" style={{ flexDirection: mine ? "row" : "row-reverse", alignItems: "flex-end" }}>
+              {m.sender === "admin"
+                ? (teamAvatar ? <Avatar src={teamAvatar} size={32} /> : <span aria-hidden="true" style={{ width: 32, height: 32, borderRadius: "50%", background: "#0A1A33", display: "grid", placeItems: "center", flex: "none", color: "#F7F3E9" }}><Mark size={22} /></span>)
+                : <Avatar src={userAvatar} name={userName || "أنت"} size={32} />}
               <div className={`bubble ${mine ? "me" : "ai"}`} style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", alignSelf: "auto", maxWidth: "100%", WebkitUserSelect: onReact ? "none" : undefined }}
                 onPointerDown={(e) => { if (!onReact || e.pointerType === "mouse") return; const el = e.currentTarget; press.current = setTimeout(() => setPick(m.id, el), 450); }}
                 onPointerUp={() => press.current && clearTimeout(press.current)} onPointerLeave={() => press.current && clearTimeout(press.current)}
@@ -119,6 +124,13 @@ export default function ThreadPage({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const verified = useRef<string | null>(null);
+  const [team, setTeam] = useState<string | null>(null);
+  const [uAv, setUAv] = useState<string | null>(null);
+  useEffect(() => { teamAvatarUrl().then(setTeam).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!th?.user_avatar || uAv) return;
+    sb.storage.from("uploads").createSignedUrl(th.user_avatar, 3600).then(({ data }) => setUAv(data?.signedUrl || null));
+  }, [sb, th?.user_avatar, uAv]);
 
   /** فتح/تحديث المحادثة. لو صار فيه رد جديد تمت قراءته الحين، نبلّغ الإدارة («قُرئت») */
   const load = useCallback(async (mail: string | null) => {
@@ -233,7 +245,7 @@ export default function ThreadPage({ token }: { token: string }) {
               <button className="bt ib" aria-label="إغلاق" onClick={close}><Icon name="x" size={20} /></button>
             </div>
             <div data-scroll style={{ flex: 1, overflowY: "auto", padding: "18px 22px" }}>
-              <Bubbles messages={th.messages} me="user" readAt={th.admin_read_at} onReact={react} />
+              <Bubbles messages={th.messages} me="user" userName={th.name} readAt={th.admin_read_at} onReact={react} userAvatar={uAv} teamAvatar={team} />
               {!th.messages.some((m) => m.sender === "admin") && (
                 <p className="mut" style={{ textAlign: "center", fontSize: 13.5, margin: "18px 0 0" }}>وصلتنا رسالتك. بيوصلك تنبيه أول ما نرد، هنا مباشرة وعلى بريدك.</p>
               )}

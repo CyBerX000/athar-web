@@ -1,7 +1,7 @@
 // خادم Supabase وهمي للاختبار فقط: auth + rest + storage في الذاكرة
 import http from "node:http";
 import { randomUUID } from "node:crypto";
-const users = new Map(); const tokens = new Map(); const db = { profiles: [], packages: [] }; const files = new Map();
+const users = new Map(); const tokens = new Map(); const db = { profiles: [], packages: [], app_settings: [] }; const files = new Map();
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const jwt = (u) => `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: u.id, email: u.email, role: "authenticated", aud: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600, iat: Math.floor(Date.now() / 1000) })}.sig`;
 const session = (u) => { const t = jwt(u), r = randomUUID(); tokens.set(t, u.id); tokens.set("r:" + r, u.id); return { access_token: t, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: r, user: pub(u) }; };
@@ -19,6 +19,7 @@ function rpc(name, a, id) {
   const now = new Date().toISOString(); const tok = (x) => threads.find((t) => t.token === x);
   switch (name) {
     case "is_admin": return !!isAdmin(id);
+    case "help_bump": return 1;
     case "is_email_banned": return bans.has((a.p_email || "").toLowerCase());
     case "contact_create": { if ((a.p_body || "").trim().length < 5) return { error: "bad_body" }; const t = { id: randomUUID(), token: randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "").slice(0, 16), user_id: id || null, email: a.p_email.toLowerCase(), name: a.p_name, kind: a.p_kind, status: "open", admin_unread: true, user_unread: false, created_at: now, last_message_at: now, messages: [msg("user", a.p_body)], user_read_at: null, admin_read_at: null }; threads.push(t); return { id: t.id, token: t.token, registered: !!id }; }
     case "thread_peek": { const t = tok(a.p_token); return t ? { email: mask(t.email), name: t.name, owner: !!id && (t.user_id === id || users.get(id)?.email === t.email), locked: false } : null; }
@@ -38,6 +39,7 @@ function rpc(name, a, id) {
     case "admin_user": { const x = users.get(a.p_id); const pr = db.profiles.find((p) => p.id === x.id); return { id: x.id, email: x.email, created_at: x.created, last_sign_in_at: now, provider: "email", is_admin: x.email === ADMIN, profile: pr, packages: db.packages.filter((k) => k.user_id === x.id), threads: threads.filter((t) => t.email === x.email).map((t) => ({ id: t.id, kind: t.kind, status: t.status, last_message_at: t.last_message_at })) }; }
     case "admin_delete_user": { const x = users.get(a.p_id); bans.set(x.email, { email: x.email, reason: a.p_reason, banned_at: now }); users.delete(a.p_id); return { email: x.email, name: x.meta.full_name }; }
     case "admin_bans": return [...bans.values()];
+    case "admin_set_setting": { const i = db.app_settings.findIndex((x) => x.key === a.p_key); const row = { key: a.p_key, value: a.p_value }; if (i >= 0) db.app_settings[i] = row; else db.app_settings.push(row); return null; }
     case "admin_ban": { if (a.p_on) bans.set(a.p_email.toLowerCase(), { email: a.p_email.toLowerCase(), reason: a.p_reason, banned_at: now }); else bans.delete(a.p_email.toLowerCase()); return null; }
     case "admin_stats": return { users: users.size, users_7d: users.size, files: db.packages.length, files_today: 0, downloaded: 0, threads_open: threads.filter((t) => t.status === "open").length, threads_unread: threads.filter((t) => t.admin_unread).length, banned: bans.size, ai_today: { gen: 3, chat: 7 }, signups_14d: Array.from({ length: 14 }, (_, i) => ({ day: new Date(Date.now() - (13 - i) * 864e5).toISOString().slice(0, 10), n: [0, 1, 0, 2, 1, 3, 0, 1, 4, 2, 1, 0, 2, users.size][i] })) };
   }

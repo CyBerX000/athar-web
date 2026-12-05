@@ -6,6 +6,7 @@ import { Icon, Lockup, ThemeToggle, Toast } from "./ui";
 import { CvDoc, CvThumb, LetterDoc } from "./Docs";
 import { Bubbles, ReplyBox } from "./ThreadPage";
 import { createClient } from "@/lib/supabase/client";
+import { teamAvatarUrl } from "@/lib/db";
 import { ADMIN_CH, ping, threadCh, useLive, whenVisible } from "@/lib/live";
 import { KIND_LABEL, STATUS_LABEL, onDay, when, type Kind, type Thread } from "@/lib/threads";
 import type { CvData, Lang, Pkg } from "@/lib/types";
@@ -95,6 +96,14 @@ function Messages({ sb, toast, onUnread }: { sb: SB; toast: (m: string) => void;
   const [rows, setRows] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<string | null>(sp.get("t"));
   const [th, setTh] = useState<(Thread & { user_id: string | null }) | null>(null);
+  const [team, setTeam] = useState<string | null>(null);
+  const [uAv, setUAv] = useState<Record<string, string | null>>({});
+  useEffect(() => { teamAvatarUrl().then(setTeam).catch(() => {}); }, []);
+  useEffect(() => {
+    const p = th?.user_avatar;
+    if (!p || p in uAv) return;
+    sb.storage.from("uploads").createSignedUrl(p, 3600).then(({ data }) => setUAv((m) => ({ ...m, [p]: data?.signedUrl || null })));
+  }, [sb, th?.user_avatar, uAv]);
 
   const load = useCallback(async () => {
     const { data, error } = await sb.rpc("admin_threads", { p_status: filter });
@@ -203,7 +212,7 @@ function Messages({ sb, toast, onUnread }: { sb: SB; toast: (m: string) => void;
               <button className="bt b3 sg" style={{ color: "#E5867A" }} onClick={() => setStatus("delete")} aria-label="حذف المحادثة"><Icon name="trash" size={18} /></button>
             </div>
             <div data-scroll style={{ flex: 1, overflowY: "auto", padding: "18px 20px", maxHeight: "calc(100dvh - 380px)", minHeight: 300 }}>
-              <Bubbles messages={th.messages} me="admin" adminName="أنت" userName={th.name} readAt={th.user_read_at} onReact={react} />
+              <Bubbles messages={th.messages} me="admin" adminName="أنت" userName={th.name} readAt={th.user_read_at} onReact={react} teamAvatar={team} userAvatar={th.user_avatar ? uAv[th.user_avatar] : null} />
             </div>
             <div style={{ padding: "12px 20px 16px", borderTop: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 6 }}>
               <ReplyBox onSend={reply} placeholder={`ردّك على ${th.name}… (Ctrl+Enter للإرسال)`} />

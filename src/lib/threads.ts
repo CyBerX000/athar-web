@@ -4,7 +4,7 @@ export type Thread = {
   id: string; token: string; name: string; email: string; kind: Kind; status: "open" | "closed" | "archived";
   registered: boolean; created_at: string; last_message_at: string; expires_at: string | null;
   admin_unread: boolean; user_unread: boolean; messages: Msg[]; user_id?: string | null;
-  user_read_at: string | null; admin_read_at: string | null; changed?: boolean;
+  user_read_at: string | null; admin_read_at: string | null; changed?: boolean; user_avatar?: string | null;
 };
 
 /** الإيموجي المتاحة للتفاعل (نفس القائمة في قاعدة البيانات) */

@@ -133,3 +133,21 @@ export function debouncer(ms = 700) {
     t = setTimeout(fn, ms);
   };
 }
+
+/* ───────── صورة «فريق أثر» العامة (للإدارة فقط) ─────────
+ * صور المستخدمين خاصة، فنحفظ نسخة عامة من صورة الإدارة تظهر للجميع في محادثات «تواصل معنا». */
+export async function teamAvatarUrl(): Promise<string | null> {
+  if (demo.active()) return null;
+  const { data } = await sb().from("app_settings").select("value").eq("key", "team_avatar").maybeSingle();
+  return (data as { value?: string } | null)?.value || null;
+}
+
+export async function syncTeamAvatar(src: Blob | null) {
+  if (demo.active()) return;
+  const s = sb();
+  if (!src) { await s.rpc("admin_set_setting", { p_key: "team_avatar", p_value: "" }); return; }
+  const { error } = await s.storage.from("public").upload("team/avatar.jpg", src, { upsert: true, contentType: src.type || "image/jpeg", cacheControl: "3600" });
+  if (error) throw error;
+  const url = s.storage.from("public").getPublicUrl("team/avatar.jpg").data.publicUrl;
+  await s.rpc("admin_set_setting", { p_key: "team_avatar", p_value: `${url}?v=${Date.now()}` });
+}

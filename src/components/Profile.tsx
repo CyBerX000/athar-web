@@ -7,7 +7,8 @@ import { CvThumb } from "./Docs";
 import Download from "./Download";
 import { pkgTitle } from "./Home";
 import { createClient } from "@/lib/supabase/client";
-import { avatarUrl, deletePkg, getProfile, listPkgs, me, removeAvatar, saveProfileCv, setAvatar, updatePkg } from "@/lib/db";
+import { avatarUrl, deletePkg, getProfile, listPkgs, me, removeAvatar, saveProfileCv, setAvatar, syncTeamAvatar, teamAvatarUrl, updatePkg } from "@/lib/db";
+import { squareAvatar } from "@/lib/image";
 import * as demoMode from "@/lib/demo";
 import { counts, emptyCv } from "@/lib/cv";
 import { useInstall } from "@/lib/pwa";
@@ -47,6 +48,11 @@ export default function Profile() {
     if (!demoMode.active()) {
       createClient().rpc("is_admin").then(({ data }) => {
         setIsAdmin(!!data);
+        if (data) teamAvatarUrl().then(async (cur) => {
+          if (cur) return;
+          const src = await avatarUrl(await getProfile()).catch(() => null);
+          if (src && !src.startsWith("data:")) { const blob = await (await fetch(src)).blob(); await syncTeamAvatar(blob).catch(() => {}); }
+        });
         if (data) createClient().rpc("admin_stats").then(({ data: st }) => setAdminUnread((st as { threads_unread?: number } | null)?.threads_unread || 0));
       });
       createClient().rpc("my_threads").then(({ data }) => setThreads((data as MyThread[]) || []));
@@ -56,7 +62,11 @@ export default function Profile() {
   async function pickAvatar(f: File | undefined) {
     if (!f) return;
     setAvBusy(true);
-    try { setAvatarSrc(await setAvatar(f)); setToast("حُدّثت صورتك."); }
+    try {
+      setAvatarSrc(await setAvatar(f));
+      if (isAdmin) await syncTeamAvatar(await squareAvatar(f)).catch(() => {});
+      setToast(isAdmin ? "حُدّثت صورتك، وصورة «فريق أثر» في المحادثات." : "حُدّثت صورتك.");
+    }
     catch (e) { setToast((e as Error).message === "not-image" ? "اختر ملف صورة." : (e as Error).message === "too-big" ? "الصورة أكبر من 12MB." : "تعذّر رفع الصورة."); }
     finally { setAvBusy(false); }
   }
@@ -140,7 +150,7 @@ export default function Profile() {
               {avMenu && (
                 <div role="menu" className="vc" style={{ position: "absolute", top: 76, insetInlineStart: 0, zIndex: 6, padding: 8, display: "flex", flexDirection: "column", minWidth: 170, color: "var(--fg)", animation: "fade .2s both" }}>
                   <button role="menuitem" className="bt b3 sg" style={{ justifyContent: "flex-start", background: "transparent" }} onClick={() => { setAvMenu(false); document.getElementById("avfile")?.click(); }}>تغيير الصورة</button>
-                  <button role="menuitem" className="bt b3 sg" style={{ justifyContent: "flex-start", background: "transparent", color: "#E5867A" }} onClick={async () => { setAvMenu(false); await removeAvatar(); setAvatarSrc(null); }}>إزالة الصورة</button>
+                  <button role="menuitem" className="bt b3 sg" style={{ justifyContent: "flex-start", background: "transparent", color: "#E5867A" }} onClick={async () => { setAvMenu(false); await removeAvatar(); setAvatarSrc(null); if (isAdmin) syncTeamAvatar(null).catch(() => {}); }}>إزالة الصورة</button>
                 </div>
               )}
             </div>

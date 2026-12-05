@@ -5,6 +5,7 @@ import "@fontsource/ibm-plex-sans-arabic/600.css";
 import "./globals.css";
 import DemoBar from "@/components/DemoBar";
 import LiveNotify from "@/components/LiveNotify";
+import ThyonFloat from "@/components/ThyonFloat";
 import { SITE_URL } from "@/lib/site";
 
 const DESC = "سيرة ذاتية متوافقة مع ATS ورسالة تغطية على مقاس الوظيفة، بالعربية والإنجليزية.";
@@ -52,6 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <DemoBar />
         <LiveNotify />
+        <ThyonFloat />
         {children}
         <script dangerouslySetInnerHTML={{ __html: swScript }} />
       </body>
