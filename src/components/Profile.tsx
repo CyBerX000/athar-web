@@ -14,6 +14,7 @@ import { counts, emptyCv } from "@/lib/cv";
 import { useInstall } from "@/lib/pwa";
 import type { CvData, Pkg } from "@/lib/types";
 import { sfx, useSoundOn } from "@/lib/sound";
+import { UnreadDot, useUnread } from "@/lib/unread";
 import { KIND_LABEL, STATUS_LABEL, when, type Kind } from "@/lib/threads";
 
 type MyThread = { token: string; kind: Kind; status: "open" | "closed" | "archived"; user_unread: boolean; last_message_at: string; last: string; last_sender: "user" | "admin" };
@@ -36,6 +37,7 @@ export default function Profile() {
   const [savedId, setSavedId] = useState<string | null>(sp.get("saved"));
   const [menu, setMenu] = useState<string | null>(null);
   const [dl, setDl] = useState<Pkg | null>(null);
+  const unread = useUnread();
   const [modal, setModal] = useState<null | "personal" | "link" | "password" | "privacy" | "ios" | "settings">(null);
   const [toast, setToast] = useState("");
   const [theme, toggleTheme] = useTheme();
@@ -71,7 +73,7 @@ export default function Profile() {
     catch (e) { setToast((e as Error).message === "not-image" ? "اختر ملف صورة." : (e as Error).message === "too-big" ? "الصورة أكبر من 12MB." : "تعذّر رفع الصورة."); }
     finally { setAvBusy(false); }
   }
-  useEffect(() => { setTab(tabOf(sp.get("tab"))); }, [sp]);
+  useEffect(() => { setTab(tabOf(sp.get("tab"))); if (sp.get("settings") === "1") setModal("settings"); }, [sp]);
   useEffect(() => {
     const on = () => createClient().rpc("my_threads").then(({ data }) => setThreads((data as MyThread[]) || []));
     const adm = () => createClient().rpc("admin_stats").then(({ data: st }) => setAdminUnread((st as { threads_unread?: number } | null)?.threads_unread || 0));
@@ -124,7 +126,7 @@ export default function Profile() {
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
             {isAdmin && <Link className="bt sg" href="/admin" style={{ background: "rgba(201,162,75,.16)", color: "#C9A24B" }}>لوحة التحكم</Link>}
             <ThemeToggle />
-            <button className="bt ib" aria-label="حسابي" style={{ borderRadius: "50%", fontWeight: 600 }} onClick={() => { setTab("data"); document.getElementById("account")?.scrollIntoView({ behavior: "smooth" }); }}>{avatarSrc ? <img src={avatarSrc} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /> : name.slice(0, 1) || <Icon name="user" />}</button>
+            <span className="avwrap"><button className="bt ib" aria-label={unread ? "حسابي، فيه رسائل جديدة" : "حسابي"} style={{ borderRadius: "50%", fontWeight: 600 }} onClick={() => { if (unread) { setTab("msgs"); return; } setTab("data"); document.getElementById("account")?.scrollIntoView({ behavior: "smooth" }); }}>{avatarSrc ? <img src={avatarSrc} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /> : name.slice(0, 1) || <Icon name="user" />}</button><UnreadDot n={unread} /></span>
           </div>
         </div>
       </header>

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { guard } from "@/lib/ai/guard";
 import { chat as rules } from "@/lib/ai/mock";
-import { chatEdit, fixBilingual } from "@/lib/ai/tasks";
+import { adNames, chatEdit, fixBilingual, fixDocsLang } from "@/lib/ai/tasks";
 import type { ChatMsg, CvData, Docs, JobAd } from "@/lib/types";
 
 export const maxDuration = 60;
@@ -20,6 +20,7 @@ export async function POST(req: Request) {
   if (handled || !b.docs || !b.cv) return NextResponse.json({ ...r, engine: "rules" });
   const g = await guard("chat");
   if (!g.ok) return g.res;
+  const namedP = adNames(b.ad || null); // نكمل اسم الجهة والمسمى باللغتين بالتوازي (للملفات القديمة)
   const ai = await chatEdit({ msg, tab: b.tab, target: r.target, cv: b.cv, docs: b.docs, ad: b.ad || null, history: b.history || [] });
   if (!ai) return NextResponse.json({ ...r, reply: "الذكاء الاصطناعي مشغول الآن. جرّب بعد دقيقة، وأقدر حالياً أغيّر اللون والقالب وأختصر الملخص.", engine: "rules" });
   // نكمل ترجمة المهارات والخبرات التي تغيّرت (أو التي كانت ناقصة من قبل)
@@ -30,8 +31,10 @@ export async function POST(req: Request) {
   if (await fixBilingual({ ...tmp, education: [], certificates: [], projects: [], personal: { ...tmp.personal, title: { ar: "-", en: "-" }, city: { ar: "-", en: "-" } } })) {
     // fixBilingual عدّل المصفوفات نفسها داخل tmp
   }
+  if (ai.docs) await fixDocsLang(ai.docs);
+  const named = await namedP;
   const changed = JSON.stringify([tmp.skills, tmp.experience.map((e) => e.details)]) !== before;
   const skills = ai.skills || (changed ? tmp.skills : undefined);
   const experience = changed ? tmp.experience.map((e, index) => ({ index, details: e.details })) : ai.experience;
-  return NextResponse.json({ reply: ai.reply, docs: ai.docs, experience, skills, target: r.target, engine: ai.engine });
+  return NextResponse.json({ reply: ai.reply, docs: ai.docs, experience, skills, ad: named !== (b.ad || null) ? named : undefined, target: r.target, engine: ai.engine });
 }

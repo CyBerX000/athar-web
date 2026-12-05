@@ -1,5 +1,5 @@
 import type { CvData, Docs, Lang, Pkg, Template } from "@/lib/types";
-import { paperOf } from "@/lib/cv";
+import { adLine, paperOf } from "@/lib/cv";
 
 const L = {
   ar: { summary: "الملخص المهني", exp: "الخبرات", edu: "التعليم", skills: "المهارات", certs: "الشهادات", proj: "المشاريع", now: "حتى الآن", dear: "", sign: "مع خالص التقدير،" },
@@ -115,7 +115,7 @@ export function LetterDoc({ cv, docs, lang, template, accent, hl, ad }: DocProps
         <Contact items={[p.email, p.phone, pick(p.city, lang)].filter(Boolean) as string[]} />
       </header>
       <p style={{ margin: "0 0 4px", fontSize: 12.5 }}>{date}</p>
-      {ad?.org && <p style={{ margin: "0 0 14px", fontWeight: 600 }}>{ad.org}{ad.title ? (lang === "ar" ? ` — وظيفة ${ad.title}` : ` — ${ad.title}`) : ""}</p>}
+      {adLine(ad, lang) && <p style={{ margin: "0 0 14px", fontWeight: 600 }}>{adLine(ad, lang)}</p>}
       {docs ? (
         <>
           <p className={hl === "opening" ? "hl" : undefined}>{pick(docs.letter.opening, lang)}</p>

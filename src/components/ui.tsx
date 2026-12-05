@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { UnreadDot, useUnread } from "@/lib/unread";
 
 export function Mark({ size = 34, color = "currentColor", animate = false }: { size?: number; color?: string; animate?: boolean }) {
   return (
@@ -55,6 +56,7 @@ const PATHS: Record<string, string> = {
   shield: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z",
   vol: "M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12",
   gear: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z",
+  undo: "M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 010 11H11",
   mute: "M4 9h4l5-4v14l-5-4H4zM17 9.5l5 5M22 9.5l-5 5",
 };
 
@@ -129,11 +131,16 @@ export function FlowTop({ at, title, back, right }: { at: 1 | 2 | 3; title: stri
         <Steps at={at} />
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <ThemeToggle />
-          {right ?? <Link className="bt ib dsk" href="/profile" aria-label="حسابي" style={{ borderRadius: "50%" }}><Icon name="user" /></Link>}
+          {right ?? <AccountBtn />}
         </div>
       </div>
     </header>
   );
+}
+
+function AccountBtn() {
+  const unread = useUnread();
+  return <span className="avwrap dsk"><Link className="bt ib" href={unread ? "/profile?tab=msgs" : "/profile"} aria-label={unread ? "حسابي، فيه رسائل جديدة" : "حسابي"} style={{ borderRadius: "50%" }}><Icon name="user" /></Link><UnreadDot n={unread} /></span>;
 }
 
 /** شريط التنقل السفلي في الجوال */
@@ -145,6 +152,7 @@ export function TabBar({ active, loggedIn, onGuest }: { active: "home" | "cv" | 
     ["me", "حسابي", "user", "/profile?tab=data"],
   ];
   const ref = useRef<HTMLElement>(null);
+  const unread = useUnread();
   useEffect(() => {
     const el = ref.current; if (!el) return;
     const set = () => document.documentElement.style.setProperty("--tabh", `${el.getBoundingClientRect().height}px`);
@@ -158,12 +166,12 @@ export function TabBar({ active, loggedIn, onGuest }: { active: "home" | "cv" | 
         const st: React.CSSProperties = { display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "6px 0", minHeight: 52, color: on ? "var(--fg)" : "var(--mut)", fontSize: 11.5, fontWeight: on ? 600 : 500, textDecoration: "none", background: "none", border: 0, font: "inherit", cursor: "pointer" };
         const inner = (
           <>
-            <span style={{ width: 52, height: 30, borderRadius: 99, display: "grid", placeItems: "center", background: on ? "var(--seg)" : "transparent" }}><Icon name={icon} /></span>
+            <span style={{ position: "relative", width: 52, height: 30, borderRadius: 99, display: "grid", placeItems: "center", background: on ? "var(--seg)" : "transparent" }}><Icon name={icon} />{id === "me" && unread > 0 && <span className="udot" style={{ top: 1, insetInlineEnd: 12 }} />}</span>
             {label}
           </>
         );
         if (!loggedIn && id !== "home") return <button key={id} type="button" onClick={onGuest} style={st}>{inner}</button>;
-        return <Link key={id} href={href} aria-current={on ? "page" : undefined} style={st}>{inner}</Link>;
+        return <Link key={id} href={id === "me" && unread ? "/profile?tab=msgs" : href} aria-label={id === "me" && unread ? "حسابي، فيه رسائل جديدة" : undefined} aria-current={on ? "page" : undefined} style={st}>{inner}</Link>;
       })}
     </nav>
   );

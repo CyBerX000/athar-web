@@ -5,7 +5,7 @@
  */
 import { AlignmentType, BorderStyle, Document, Packer, Paragraph, TextRun } from "docx";
 import type { Bi, CvData, Docs, JobAd, Lang, Template } from "./types";
-import { paperOf } from "./cv";
+import { adLine, paperOf } from "./cv";
 
 const L = {
   ar: { summary: "الملخص المهني", exp: "الخبرات", edu: "التعليم", skills: "المهارات", certs: "الشهادات", proj: "المشاريع", now: "حتى الآن", sign: "مع خالص التقدير،" },
@@ -85,7 +85,7 @@ export function letterDocx(cv: CvData, docs: Docs | null, lang: Lang, template: 
   const c: Ctx = { lang, accent, template }, t = L[lang];
   const date = new Date().toLocaleDateString(lang === "ar" ? "ar-SA-u-nu-latn" : "en-GB", { year: "numeric", month: "long", day: "numeric" });
   const kids: Paragraph[] = [...header(cv, { ...c, template: template === "exec" ? "modern" : template }, false), para([run(date, c, { size: 19, color: "4A566B" })], c, { after: 80 })];
-  if (ad?.org) kids.push(para([run(`${ad.org}${ad.title ? (lang === "ar" ? ` — وظيفة ${ad.title}` : ` — ${ad.title}`) : ""}`, c, { bold: true })], c, { after: 200 }));
+  if (adLine(ad, lang)) kids.push(para([run(adLine(ad, lang), c, { bold: true })], c, { after: 200 }));
   if (docs) {
     kids.push(para([run(pick(docs.letter.opening, lang), c)], c, { after: 160 }));
     for (const b of docs.letter.body) kids.push(para([run(pick(b, lang), c)], c, { after: 160 }));

@@ -35,7 +35,9 @@ const LANG_RULES = `
 - العربية: فصحى مهنية مبسطة وواضحة، بدون تكلّف أو سجع، وبصيغة المتكلم في الرسالة.
 - الإنجليزية: صياغة مهنية طبيعية كما يكتبها محترف، لا ترجمة حرفية. استخدم أفعال إنجاز قوية (Led, Built, Reduced…).
 - الأسماء الشخصية: انقلها صوتياً بالطريقة الشائعة (مثل: Mohammed، Alotaibi)، والجهات المعروفة باسمها الرسمي إن كان معروفاً.
-- لا تخترع أي معلومة أو رقم أو تاريخ أو شهادة غير موجودة في المدخلات.`;
+- لا تخترع أي معلومة أو رقم أو تاريخ أو شهادة غير موجودة في المدخلات.
+- فصل اللغتين إلزامي: النسخة الإنجليزية ما فيها ولا حرف عربي أبداً (ترجم كل شيء، وانقل أسماء الجهات والأماكن صوتياً، مثل «شركة ميديسترا» ← Medistra، «الطائف» ← Taif).
+- النسخة العربية بالعربي بالكامل، ولا يبقى فيها إنجليزي إلا الاختصارات والأدوات والأسماء المعروفة عالمياً (ATS, SEO, Excel, Power BI, LinkedIn, PMP)، ولا تكتب جملة أو عبارة إنجليزية فيها.`;
 
 /* ---------- 1) قراءة السيرة والإعلان ---------- */
 
@@ -151,7 +153,7 @@ ${LANG_RULES}
 - رسالة التغطية: افتتاحية تحية قصيرة، ثم 2-3 فقرات (لماذا هذه الوظيفة، وما الذي تقدمه بأدلة من الخبرات، ولماذا هذه الجهة)، ثم خاتمة مهذبة تطلب مقابلة. 180-260 كلمة.
 - أعد JSON فقط.`;
   const prompt = `## السيرة (ثنائية اللغة):\n${JSON.stringify(stripLinks(cv))}\n
-${ad ? `## الإعلان:\nالجهة: ${ad.org || "غير مذكورة"}\nالمسمى: ${ad.title || "غير مذكور"}\nالمتطلبات: ${ad.requirements.join(" | ")}\nالكلمات المفتاحية: ${ad.keywords.join("، ")}\nالنص: """${(ad.text || "").slice(0, 5000)}"""` : "## لا يوجد إعلان: اكتب ملخصاً عاماً قوياً، ورسالة عامة قابلة للتعديل تذكر [اسم الجهة] بين قوسين."}
+${ad ? `## الإعلان:\nالجهة: ${ad.names ? `${ad.names.org.ar} / ${ad.names.org.en}` : ad.org || "غير مذكورة"}\nالمسمى: ${ad.names ? `${ad.names.title.ar} / ${ad.names.title.en}` : ad.title || "غير مذكور"}\nالمتطلبات: ${ad.requirements.join(" | ")}\nالكلمات المفتاحية: ${ad.keywords.join("، ")}\nالنص: """${(ad.text || "").slice(0, 5000)}"""` : "## لا يوجد إعلان: اكتب ملخصاً عاماً قوياً، ورسالة عامة قابلة للتعديل تذكر [اسم الجهة] بين قوسين."}
 ## الشكل المطلوب:
 {"summary":{"ar":"","en":""},"letter":{"opening":{"ar":"","en":""},"body":[{"ar":"","en":""}],"closing":{"ar":"","en":""}}}
 لا تكتب التوقيع أو الاسم في الخاتمة، فهو يضاف تلقائياً.`;
@@ -187,6 +189,8 @@ export async function chatEdit(i: { msg: string; tab: "cv" | "letter"; target: L
 ${LANG_RULES}
 - ${scope}
 - عدّل فقط ما طلبه المستخدم، وأبقِ الباقي حرفياً.
+- إذا ظهر في المحادثة رد يبدأ بـ [تراجع]، فالمستخدم رجع للنسخة السابقة: النصوص المرسلة لك هي النسخة المعتمدة الحالية، ولا تُرجع التعديل المُلغى إلا إذا طلبه من جديد.
+- إذا طلب التراجع أو الرجوع لنسخة سابقة، لا تعيد الكتابة من ذاكرتك: قل له يضغط زر التراجع ↩︎ فوق المحادثة.
 - لا تغيّر التصميم أو الألوان أو القوالب (يتولاها الموقع)، ولا تضف جداول أو أعمدة أو رموزاً.
 - إن طلب معلومة غير موجودة (رقم، إنجاز، شهادة)، لا تخترعها: اطلب منه في الرد أن يزودك بها.
 - إن طلب إضافة كلمة مفتاحية من الإعلان: أضفها إلى المهارات بنصها كما وردت في نسخة لغة الإعلان (لأن أنظمة ATS تبحث عنها حرفياً)، وبترجمتها المهنية في النسخة الأخرى (مثال: {"ar":"تدقيق لغوي","en":"Proofreading"}). أسماء الأدوات والاختصارات تبقى كما هي في النسختين. واذكرها أيضاً في نقطة خبرة مناسبة إن كانت تصف عملاً مذكوراً فيها. لا تضف خبرة جديدة.
@@ -237,6 +241,8 @@ const mergeBi = (old: Bi, nu: Bi): Bi => ({ ar: nu.ar || old.ar, en: nu.en || ol
 /* ---------- 4) إكمال الترجمة الناقصة ---------- */
 
 const AR = /[\u0600-\u06FF]/;
+/** عبارة إنجليزية (3 كلمات أو أكثر) داخل نص عربي: تحتاج تعريب. الاختصارات وأسماء الأدوات القصيرة مسموحة */
+const EN_PHRASE = /[A-Za-z][a-z]+(?:[\s,-]+[A-Za-z][a-z]+){2,}/;
 type Slot = { id: string; get: () => Bi; set: (v: Bi) => void; arOk?: boolean };
 
 /** الحقول التي تحتاج ترجمة: نسخة إنجليزية فيها عربي، أو نسخة عربية بلا عربي (عدا أسماء الجهات والأشخاص) */
@@ -263,6 +269,7 @@ export async function fixBilingual(cv: CvData): Promise<number> {
     const src = b.ar || b.en;
     const oneToken = /^[A-Za-z0-9][\w.+#&]*$/.test(src.trim()); // Excel, SAP, IFRS: تبقى كما هي
     if (!s.arOk && !oneToken && ((b.ar && !AR.test(b.ar)) || (!b.ar && b.en))) todo.push({ id: s.id, text: b.ar || b.en, to: "ar", s });
+    else if (!s.arOk && b.ar && AR.test(b.ar) && EN_PHRASE.test(b.ar)) todo.push({ id: s.id, text: b.ar, to: "ar", s });
   }
   if (!todo.length) return 0;
   const system = `أنت مترجم مهني للسير الذاتية بين العربية والإنجليزية.
@@ -271,7 +278,7 @@ ${LANG_RULES}
 - المصطلح المركّب يُترجم ويبقى الاختصار، مثل On-Page SEO ← «تحسين SEO داخل الصفحة».
 - المهارة 5 كلمات بحد أقصى. النقاط المتعددة: سطر لكل نقطة كما في الأصل.
 - أعد JSON فقط.`;
-  const prompt = `ترجم كل عنصر إلى اللغة المحددة في "to":\n${JSON.stringify(todo.slice(0, 60).map(({ id, text, to }) => ({ id: `${id}>${to}`, text, to })))}\n\nالشكل: {"t":{"<id>":"الترجمة"}}`;
+  const prompt = `ترجم كل عنصر إلى اللغة المحددة في "to". إذا كان النص مختلطاً، أعد كتابته كاملاً باللغة المطلوبة (وفي العربي أبقِ فقط الاختصارات وأسماء الأدوات):\n${JSON.stringify(todo.slice(0, 60).map(({ id, text, to }) => ({ id: `${id}>${to}`, text, to })))}\n\nالشكل: {"t":{"<id>":"الترجمة"}}`;
   try {
     const { json } = await askJSON<{ t?: Record<string, string> }>({ system, prompt, maxTokens: 4000, timeoutMs: 25000 });
     let n = 0;
@@ -285,4 +292,66 @@ ${LANG_RULES}
     }
     return n;
   } catch { return 0; }
+}
+
+
+/* ---------- 5) فصل اللغتين في الملخص والرسالة + اسم الجهة والمسمى ---------- */
+
+/** يراجع الملخص والرسالة: أي عربي في الإنجليزي، أو عبارات إنجليزية في العربي، يعاد كتابتها. يعدّل docs مباشرة */
+export async function fixDocsLang(docs: Docs): Promise<number> {
+  const fields: { id: string; get: () => Bi; set: (v: Bi) => void }[] = [
+    { id: "summary", get: () => docs.summary, set: (v) => { docs.summary = v; } },
+    { id: "opening", get: () => docs.letter.opening, set: (v) => { docs.letter.opening = v; } },
+    ...docs.letter.body.map((_, n) => ({ id: `body.${n}`, get: () => docs.letter.body[n], set: (v: Bi) => { docs.letter.body[n] = v; } })),
+    { id: "closing", get: () => docs.letter.closing, set: (v) => { docs.letter.closing = v; } },
+  ];
+  const todo: { id: string; to: Lang; text: string; ref: string; f: (typeof fields)[number] }[] = [];
+  for (const f of fields) {
+    const b = f.get();
+    if (b.en && AR.test(b.en)) todo.push({ id: `${f.id}>en`, to: "en", text: b.en, ref: b.ar, f });
+    if (b.ar && EN_PHRASE.test(b.ar)) todo.push({ id: `${f.id}>ar`, to: "ar", text: b.ar, ref: b.en, f });
+  }
+  if (!todo.length) return 0;
+  const system = `أنت محرر لغوي للسير الذاتية ورسائل التغطية.
+${LANG_RULES}
+- أعد كتابة كل نص كاملاً باللغة المطلوبة بنفس المعنى والطول، وصحّح فقط الأجزاء المكتوبة باللغة الخطأ.
+- أعد JSON فقط.`;
+  const prompt = `${JSON.stringify(todo.map(({ id, to, text, ref }) => ({ id, to, text, other_language_version: ref.slice(0, 1500) })))}
+
+الشكل: {"t":{"<id>":"النص بعد التصحيح"}}`;
+  try {
+    const { json } = await askJSON<{ t?: Record<string, string> }>({ system, prompt, maxTokens: 5000, timeoutMs: 25000 });
+    let n = 0;
+    for (const x of todo) {
+      const v = str(json.t?.[x.id], 3000);
+      if (!v || (x.to === "en" && AR.test(v)) || (x.to === "ar" && !AR.test(v))) continue;
+      x.f.set({ ...x.f.get(), [x.to]: v });
+      n++;
+    }
+    return n;
+  } catch { return 0; }
+}
+
+/** اسم الجهة والمسمى باللغتين، لسطر الجهة في الرسالة. يعيد الإعلان بعد التعبئة (أو نفسه لو مكتمل) */
+export async function adNames(ad: JobAd | null): Promise<JobAd | null> {
+  if (!ad || (!ad.org && !ad.title)) return ad;
+  const n = ad.names;
+  const ok = (b: Bi | undefined, raw: string) => !raw || (b && b.ar && b.en && !AR.test(b.en));
+  if (n && ok(n.org, ad.org) && ok(n.title, ad.title)) return ad;
+  const clean = (x: string) => x.replace(/_/g, " ").trim();
+  try {
+    const { json } = await askJSON<{ org?: unknown; title?: unknown }>({
+      system: `أنت مترجم مهني. ${LANG_RULES}
+- أعد JSON فقط.`,
+      prompt: `اكتب اسم الجهة والمسمى الوظيفي باللغتين. اسم الجهة: انقله صوتياً أو استخدم اسمها الرسمي المعروف (بدون كلمة "شركة" في الإنجليزي إلا إن كانت جزءاً من الاسم). المسمى: ترجمة مهنية.
+الجهة: ${clean(ad.org) || "-"}
+المسمى: ${clean(ad.title) || "-"}
+
+الشكل: {"org":{"ar":"","en":""},"title":{"ar":"","en":""}}`,
+      maxTokens: 600, timeoutMs: 15000,
+    });
+    const org = toBi(json.org, 160), title = toBi(json.title, 160);
+    if (AR.test(org.en)) org.en = ""; if (AR.test(title.en)) title.en = "";
+    return { ...ad, names: { org: { ar: org.ar || clean(ad.org), en: org.en }, title: { ar: title.ar || clean(ad.title), en: title.en } } };
+  } catch { return ad; }
 }

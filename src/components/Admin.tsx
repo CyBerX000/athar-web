@@ -122,6 +122,7 @@ function Messages({ sb, toast, onUnread }: { sb: SB; toast: (m: string) => void;
     setTh(d);
     if (d?.changed) ping([threadCh(d.token)], { kind: "read" });
     setRows((l) => l?.map((r) => (r.id === id ? { ...r, admin_unread: false } : r)) || l);
+    if (d?.changed) window.dispatchEvent(new Event("athar-admin")); // تحديث النقطة الذهبية على صورة الحساب
   }, [sb]);
   useEffect(() => { if (!sel) setTh(null); else openThread(sel); }, [sel, openThread]);
 

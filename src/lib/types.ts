@@ -36,6 +36,8 @@ export type JobAd = {
   requirements: string[];
   keywords: string[];
   lang: Lang;
+  /** اسم الجهة والمسمى باللغتين (يُعبّأ تلقائياً) عشان ما يطلع عربي في النسخة الإنجليزية أو العكس */
+  names?: { org: Bi; title: Bi };
 };
 
 export type Review = {
@@ -51,6 +53,9 @@ export type Docs = {
   summary: Bi;
   letter: { opening: Bi; body: Bi[]; closing: Bi };
 };
+
+/** نسخة محفوظة قبل كل تعديل، عشان «تراجع» */
+export type Version = { at: string; label: string; cv: CvData; docs: Docs | null; template: Template; accent: string; ats: number | null };
 
 export type Template = "modern" | "classic" | "compact" | "exec";
 
@@ -68,6 +73,7 @@ export type Pkg = {
   accent: string;
   ats: number | null;
   chats: { cv: ChatMsg[]; letter: ChatMsg[] };
+  versions?: Version[];
   status: "draft" | "review" | "ready";
   downloaded: boolean;
   created_at: string;

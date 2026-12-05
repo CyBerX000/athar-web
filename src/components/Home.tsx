@@ -1,5 +1,6 @@
 "use client";
 import HeroDemo from "./HeroDemo";
+import { UnreadDot, useUnread } from "@/lib/unread";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -28,6 +29,7 @@ export default function Home({ loggedIn, demo, firstName: fn0, pkgs: pk0, avatar
   const [firstName, setFirstName] = useState(fn0);
   const [pkgs, setPkgs] = useState(pk0);
   const [avatar, setAvatar] = useState(av0);
+  const unread = useUnread();
   const [ended, setEnded] = useState(false);
   useEffect(() => {
     if (demo) {
@@ -81,7 +83,7 @@ export default function Home({ loggedIn, demo, firstName: fn0, pkgs: pk0, avatar
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <ThemeToggle />
             {loggedIn ? (
-              <Link href="/profile?tab=data" className="bt ib avatar" aria-label="حسابي" style={{ borderRadius: "50%", fontWeight: 600, overflow: "hidden", padding: 0 }}>{avatar ? <img src={avatar} alt="" width={44} height={44} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : firstName.slice(0, 1) || <Icon name="user" />}</Link>
+              <span className="avwrap"><Link href={unread ? "/profile?tab=msgs" : "/profile?tab=data"} className="bt ib avatar" aria-label={unread ? "حسابي، فيه رسائل جديدة" : "حسابي"} style={{ borderRadius: "50%", fontWeight: 600, overflow: "hidden", padding: 0 }}>{avatar ? <img src={avatar} alt="" width={44} height={44} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : firstName.slice(0, 1) || <Icon name="user" />}</Link><UnreadDot n={unread} /></span>
             ) : (
               <button className="bt b3 sg dsk" onClick={() => setAuth({ next: "/profile", initial: "login" })}>تسجيل الدخول</button>
             )}

@@ -335,7 +335,7 @@ nav.dsk, ol.dsk { display: flex; align-items: center; }
   36% { clip-path: inset(66% 0 6% 0); transform: translateX(3px); filter: drop-shadow(3px 0 #ff2bd6) drop-shadow(-3px 0 #00e5ff); }
   48% { clip-path: inset(0 0 45% 0); transform: translateX(-2px); }
   60% { clip-path: inset(30% 0 0 0); transform: none; filter: drop-shadow(-2px 0 #ff2bd6) drop-shadow(2px 0 #00e5ff); }
-  72%, 100% { clip-path: inset(0); transform: none; filter: none; }
+  72%, 100% { clip-path: none; transform: none; filter: none; } /* none: عشان ما ينقص توهج النقطة الذهبية */
 }
 @keyframes ty-glfade { 0% { opacity: 0; } 10% { opacity: 1; } 55% { opacity: .55; } 64%, 100% { opacity: 1; } }
 @keyframes ty-glout {
@@ -449,3 +449,9 @@ nav.dsk, ol.dsk { display: flex; align-items: center; }
 .sw.on { background: #C9A24B; }
 .sw.on i { inset-inline-start: 23px; }
 .sw:focus-visible { outline: 2px solid #4FB3F6; outline-offset: 2px; }
+
+/* نقطة ذهبية على صورة الحساب: رسائل جديدة */
+.avwrap { position: relative; display: inline-flex; flex: none; }
+.udot { position: absolute; top: -1px; inset-inline-end: -1px; width: 13px; height: 13px; border-radius: 50%; background: #C9A24B; box-shadow: 0 0 0 2.5px var(--bg); pointer-events: none; z-index: 1; }
+@media (prefers-reduced-motion: no-preference) { .udot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #C9A24B; animation: udot 2.2s ease-out infinite; } }
+@keyframes udot { 0% { transform: scale(1); opacity: .7; } 80%, 100% { transform: scale(2.4); opacity: 0; } }

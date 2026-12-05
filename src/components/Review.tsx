@@ -75,7 +75,7 @@ export default function Review({ id }: { id: string }) {
       const res = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cv, ad: pkg!.job_ad }) });
       const out = await res.json();
       if (!res.ok) { setToast(out.message || "ما قدرنا ننشئ ملفاتك. أعد المحاولة."); setBusy(false); return; }
-      await updatePkg(id, { cv: out.cv, docs: out.docs, ats: out.ats, status: "ready", review: R });
+      await updatePkg(id, { cv: out.cv, docs: out.docs, ats: out.ats, status: "ready", review: R, ...(out.ad ? { job_ad: out.ad } : {}) });
       await saveProfileCv(out.cv).catch(() => {});
       sfx.success();
       router.push(`/result/${id}`);

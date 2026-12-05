@@ -1,4 +1,4 @@
-import type { Bi, CvData, Docs, Review, SectionId, CvData as C } from "./types";
+import type { Bi, CvData, Docs, Lang, Review, SectionId, CvData as C } from "./types";
 
 export const bi = (ar = "", en = ""): Bi => ({ ar, en });
 
@@ -103,4 +103,20 @@ export function parseSkills(input: string): { skills: string[]; tooLong: string 
   const skills = input.split(/[,،;؛\n]+/).map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
   const tooLong = skills.find((x) => x.split(" ").length > SKILL_MAX_WORDS) || null;
   return { skills, tooLong };
+}
+
+
+/** سطر «الجهة — المسمى» في رسالة التغطية، باللغة الصحيحة */
+export function adLine(ad: { org: string; title: string; names?: { org: Bi; title: Bi } } | null | undefined, lang: Lang): string {
+  if (!ad) return "";
+  const hasAr = (x: string) => /[\u0600-\u06FF]/.test(x);
+  const pick = (b: Bi | undefined, raw: string) => {
+    const v = (b && b[lang]) || raw || "";
+    // ما نعرض نص عربي في النسخة الإنجليزية (أو العكس) لو الترجمة ما وصلت بعد
+    if (lang === "en" && hasAr(v)) return "";
+    return v.replace(/_/g, " ").trim();
+  };
+  const org = pick(ad.names?.org, ad.org), title = pick(ad.names?.title, ad.title);
+  if (!org) return "";
+  return title ? (lang === "ar" ? `${org} — وظيفة ${title}` : `${org} — ${title}`) : org;
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { guard } from "@/lib/ai/guard";
-import { fixBilingual, generate } from "@/lib/ai/tasks";
+import { adNames, fixBilingual, fixDocsLang, generate } from "@/lib/ai/tasks";
 import { bilingual } from "@/lib/ai/mock";
 import type { CvData, JobAd } from "@/lib/types";
 
@@ -11,7 +11,8 @@ export async function POST(req: Request) {
   if (!g.ok) return g.res;
   const { cv, ad } = (await req.json()) as { cv: CvData; ad: JobAd | null };
   const full = bilingual(cv);
-  await fixBilingual(full);
-  const out = await generate(full, ad);
-  return NextResponse.json({ cv: full, ...out });
+  const [, named] = await Promise.all([fixBilingual(full), adNames(ad)]);
+  const out = await generate(full, named);
+  await fixDocsLang(out.docs); // آخر فحص: ما في عربي بالإنجليزي ولا عبارات إنجليزية بالعربي
+  return NextResponse.json({ cv: full, ad: named, ...out });
 }
