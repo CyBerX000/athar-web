@@ -5,12 +5,14 @@ import { usePathname } from "next/navigation";
 import Thyon, { Avatar, THYON } from "./Thyon";
 import { Icon } from "./ui";
 import { useMedia, useTypewriter } from "@/lib/ui-hooks";
+import { sfx, useThinkSound } from "@/lib/sound";
+import SoundToggle from "./SoundToggle";
 
 /* ───────── ثيون العائم ─────────
  * أول زيارة لكل صفحة: يطل من الطرف ← يطلع كامل ويقول نصيحة الصفحة ← يرجع يطل ← نقطة ذهبية تتنفس.
  * يُسحب لأي مكان ويلتصق بأقرب طرف ويتذكر مكانه. الضغط عليه يفتح المساعد (أو محادثة التعديل في صفحة النتيجة). */
 
-type Phase = "off" | "peek" | "full" | "back" | "dot";
+type Phase = "off" | "peek" | "full" | "back" | "out" | "dot";
 type Pos = { side: "left" | "right"; y: number };
 type Msg = { ai: boolean; t: string; links?: { href: string; label: string }[] };
 
@@ -80,7 +82,7 @@ export default function ThyonFloat() {
     const T: ReturnType<typeof setTimeout>[] = [];
     const at = (ms: number, p: Phase) => T.push(setTimeout(() => setPhase(p), ms));
     const d = splash ? 3800 : 1200;
-    at(d, "peek"); at(d + 1300, "full"); at(d + 7300, "back"); at(d + 8800, "dot");
+    at(d, "peek"); at(d + 1300, "full"); at(d + 7300, "back"); at(d + 8700, "out"); at(d + 9150, "dot");
     T.push(setTimeout(() => sess.set(key, "1"), d + 1300));
     return () => T.forEach(clearTimeout);
   }, [path, reduce, mobile]);
@@ -123,14 +125,14 @@ export default function ThyonFloat() {
           {phase === "dot" && !drag ? (
             <button type="button" aria-label={`افتح ${THYON.ar}، المساعد الذكي`} title={THYON.ar} onClick={(e) => { if (e.detail === 0) openChat(); }}
               style={{ width: 44, height: 44, display: "grid", placeItems: "center", background: "none", border: 0, cursor: "pointer", margin: "11px 4px" }}>
-              <span className="gold" />
+              <span className="ty-glin" style={{ display: "grid" }}><span className="gold" /></span>
             </button>
           ) : (
-            <div style={{ position: "relative" }}>
+            <div style={{ position: "relative" }} className={drag ? undefined : phase === "out" ? "ty-glout" : phase === "peek" ? "ty-glin" : undefined}>
               <div className="body" style={{
                 width: S, height: S, margin: drag ? 0 : "0 10px",
                 transform: drag ? "scale(1.05)" : phase === "full" ? "translateX(0) rotate(0)" : `translateX(${L ? "-" : ""}62%) rotate(${L ? 16 : -16}deg)`,
-                opacity: phase === "back" ? 0.9 : 1,
+                opacity: phase === "back" || phase === "out" ? 0.9 : 1,
               }} role="button" tabIndex={0} aria-label={`${THYON.ar}، المساعد الذكي`} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && openChat()}>
                 <Thyon size={S} mood={phase === "full" ? "happy" : "idle"} />
               </div>
@@ -155,6 +157,7 @@ function HelpPanel({ side, path, mobile, onClose }: { side: "left" | "right"; pa
   const [msgs, setMsgs] = useState<Msg[]>(() => { try { return JSON.parse(sess.get(CHAT_KEY) || "[]"); } catch { return []; } });
   const [t, setT] = useState("");
   const [busy, setBusy] = useState(false);
+  useThinkSound(busy);
   const [focus, setFocus] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const typed = useTypewriter(["كيف أكتب ملخص قوي؟", "وش أكتب في رسالة التغطية؟", "كيف أستعد للمقابلة؟", "ما لقيت ملفاتي…"], !t && !focus);
@@ -162,17 +165,23 @@ function HelpPanel({ side, path, mobile, onClose }: { side: "left" | "right"; pa
   useEffect(() => { sess.set(CHAT_KEY, JSON.stringify(msgs.slice(-30))); end.current?.scrollIntoView({ block: "nearest" }); }, [msgs, busy]);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [onClose]);
 
-  const quick = (i: number) => setMsgs((m) => [...m, { ai: false, t: QUICK[i].q }, { ai: true, t: QUICK[i].a, links: QUICK[i].links }]);
+  // الأجوبة السريعة: إرسال ← لحظة تفكير قصيرة ← الرد
+  const quick = (i: number) => {
+    if (busy) return;
+    sfx.send(); setMsgs((m) => [...m, { ai: false, t: QUICK[i].q }]); setBusy(true);
+    setTimeout(() => { setBusy(false); sfx.recv(); setMsgs((m) => [...m, { ai: true, t: QUICK[i].a, links: QUICK[i].links }]); }, 900);
+  };
 
   async function send(e?: React.FormEvent) {
     e?.preventDefault();
     const q = t.trim(); if (!q || busy) return;
-    setT(""); const next = [...msgs, { ai: false, t: q }]; setMsgs(next); setBusy(true);
+    sfx.send(); setT(""); const next = [...msgs, { ai: false, t: q }]; setMsgs(next); setBusy(true);
     try {
       const r = await fetch("/api/thyon", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ msg: q, history: next.slice(-7, -1), path }) });
       const j = await r.json().catch(() => ({}));
+      sfx.recv();
       setMsgs((m) => [...m, r.ok ? { ai: true, t: j.reply, links: j.links } : { ai: true, t: j.message || j.error || "ما قدرت أجاوب الحين. جرّب بعد شوي." }]);
-    } catch { setMsgs((m) => [...m, { ai: true, t: "تحقق من الاتصال وجرّب مرة ثانية." }]); }
+    } catch { sfx.recv(); setMsgs((m) => [...m, { ai: true, t: "تحقق من الاتصال وجرّب مرة ثانية." }]); }
     setBusy(false);
   }
 
@@ -188,6 +197,7 @@ function HelpPanel({ side, path, mobile, onClose }: { side: "left" | "right"; pa
               <small className="mut" style={{ display: "flex", alignItems: "center", gap: 6 }}><span className="dot" />{busy ? "يكتب…" : "مساعدك في أثر"}</small>
             </div>
             {msgs.length > 0 && <button className="lk" style={{ minHeight: 0, fontSize: 13 }} onClick={() => setMsgs([])}>محادثة جديدة</button>}
+            <SoundToggle />
             <button className="bt ib" aria-label="إغلاق" onClick={onClose}><Icon name="x" size={18} /></button>
           </div>
           <div className="tymsgs" style={{ flex: 1 }} aria-live="polite">

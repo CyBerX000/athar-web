@@ -5,6 +5,8 @@ import Link from "next/link";
 import { FlowTop, Icon, Toast } from "./ui";
 import Thyon, { Avatar, THYON } from "./Thyon";
 import { useMedia, useTypewriter } from "@/lib/ui-hooks";
+import { sfx, useThinkSound } from "@/lib/sound";
+import SoundToggle from "./SoundToggle";
 import { CvDoc, LetterDoc } from "./Docs";
 import Download from "./Download";
 import { Empty, Loading } from "./Review";
@@ -33,6 +35,7 @@ export default function Result({ id }: { id: string }) {
   const [themeOpen, setThemeOpen] = useState(false);
   const [hl, setHl] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  useThinkSound(sending);
   const [dl, setDl] = useState(false);
   const [ask, setAsk] = useState(false);
   const [toast, setToast] = useState("");
@@ -99,11 +102,13 @@ export default function Result({ id }: { id: string }) {
     if (!t || sending) return;
     if (/(ثيم|قالب)/.test(t) && !/(صورة|جدول|عمود|أعمدة|خلفية)/.test(t) && !TEMPLATES.some((x) => t.includes(x.name)) && !ACCENTS.some((a) => a.words.some((w) => t.includes(w)))) {
       setThemeOpen(true);
+      sfx.send(); setTimeout(sfx.recv, 380);
       const next = [...chats, { ai: false, t }, { ai: true, t: "اختر قالباً ولون لمسة من اللوحة تحت. كل القوالب متوافقة مع ATS." }];
       patch({ chats: { ...pkg!.chats, [tab]: next } });
       setMsg("");
       return;
     }
+    sfx.send();
     setSending(true);
     setMsg("");
     const q = both || /(فقط|only)/i.test(t) ? t : `${t} (${lang === "en" ? "النسخة الإنجليزية فقط" : "النسخة العربية فقط"})`;
@@ -112,6 +117,7 @@ export default function Result({ id }: { id: string }) {
     try {
       const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ msg: q, tab, docs: pkg!.docs, cv: pkg!.cv, ad: pkg!.job_ad, history: chats.slice(-6) }) });
       const out = await r.json();
+      sfx.recv();
       if (!r.ok) { patch({ chats: { ...pkg!.chats, [tab]: [...mid, { ai: true, t: out.message || "ما قدرت أطبّق التعديل الآن. أعد المحاولة." }] } }); return; }
       const p: Partial<Pkg> = {};
       // تعديلات الذكاء الاصطناعي: الملخص والرسالة، ونقاط الخبرات، والمهارات
@@ -131,6 +137,7 @@ export default function Result({ id }: { id: string }) {
       if (out.patch?.summary) { p.docs = { ...pkg!.docs!, summary: { ...pkg!.docs!.summary, ...out.patch.summary } }; setHl("summary"); setTimeout(() => setHl(null), 1700); }
       patch({ ...p, chats: { ...pkg!.chats, [tab]: [...mid, { ai: true, t: out.reply }] } });
     } catch {
+      sfx.recv();
       patch({ chats: { ...pkg!.chats, [tab]: [...mid, { ai: true, t: "ما قدرت أطبّق التعديل الآن. أعد المحاولة." }] } });
     } finally { setSending(false); }
   }
@@ -151,6 +158,7 @@ export default function Result({ id }: { id: string }) {
           <b style={{ fontWeight: 600, fontSize: 16.5 }}>{THYON.ar}</b>
           <small className="mut" style={{ display: "flex", alignItems: "center", gap: 6 }}><span className="dot" />{sending ? "يكتب…" : "متصل · جاهز يحسّن ملفاتك"}</small>
         </div>
+        <SoundToggle />
         {mobile && <button className="bt ib" aria-label="إغلاق المحادثة" onClick={() => setChatOpen(false)}><Icon name="x" size={18} /></button>}
       </div>
       {tab === "letter" && !hasAd ? (

@@ -1,11 +1,12 @@
 "use client";
+import HeroDemo from "./HeroDemo";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AuthPanel from "./AuthPanel";
 import Splash from "./Splash";
 import { CvThumb } from "./Docs";
-import { Icon, Lockup, Mark, TabBar, ThemeToggle } from "./ui";
+import { Icon, Lockup, TabBar, ThemeToggle } from "./ui";
 import type { Pkg } from "@/lib/types";
 import { avatarUrl, getProfile, listPkgs } from "@/lib/db";
 import { Toast } from "./ui";
@@ -127,7 +128,7 @@ export default function Home({ loggedIn, demo, firstName: fn0, pkgs: pk0, avatar
               ))}
             </div>
           ) : (
-            <HeroVisual />
+            <HeroDemo />
           )}
         </section>
 
@@ -243,26 +244,4 @@ export function pkgTitle(p: Pkg) {
   const a = p.job_ad;
   if (a && (a.title || a.org)) return [a.title, a.org].filter(Boolean).join(" · ");
   return p.cv.personal.title.ar || p.cv.personal.title.en || "سيرة عامة";
-}
-
-function HeroVisual() {
-  return (
-    <div aria-hidden="true" style={{ position: "relative", minHeight: 440, animation: "up .7s .25s both" }}>
-      <div className="vel" style={{ position: "absolute", inset: "0 40px 40px 0", borderRadius: 30, padding: 24, display: "flex", flexDirection: "column", gap: 14 }}>
-        <div style={{ width: 220, display: "grid", gridTemplateColumns: "1fr 1fr", background: "rgba(255,255,255,.08)", borderRadius: 14, padding: 4, fontSize: 14, fontWeight: 600, textAlign: "center" }}>
-          <span style={{ background: "#F7F3E9", color: "#0A1A33", borderRadius: 11, padding: "10px 0" }}>السيرة</span><span style={{ padding: "10px 0", opacity: 0.7 }}>الرسالة</span>
-        </div>
-        <div style={{ background: "#F7F3E9", color: "#0A1A33", borderRadius: 8, padding: 22, flex: 1, display: "flex", flexDirection: "column", gap: 10 }}>
-          <div style={{ display: "flex", justifyContent: "space-between" }}><b style={{ fontSize: 18 }}>[اسمك]</b><span className="chip gold">مخصصة للإعلان</span></div>
-          <span style={{ fontSize: 13, opacity: 0.7 }}>[المسمى المطلوب]</span>
-          {[90, 76, 84, 60, 72, 50].map((w, i) => <span key={i} style={{ height: 7, borderRadius: 4, width: `${w}%`, background: i % 3 === 0 ? "#143266" : "#d9d2c2", opacity: i % 3 === 0 ? 0.85 : 1 }} />)}
-        </div>
-        <div style={{ background: "rgba(255,255,255,.1)", borderRadius: 16, padding: "12px 16px", fontSize: 14 }}>اجعل الملخص أقصر وأبرز خبرتي في الإدارة…</div>
-      </div>
-      <div className="vc" style={{ position: "absolute", left: 0, bottom: 0, padding: "16px 20px", borderRadius: 20, display: "flex", alignItems: "center", gap: 12 }}>
-        <Mark size={30} />
-        <div><b style={{ fontSize: 24, color: "#C9A24B" }}>92%</b><div className="mut" style={{ fontSize: 12.5 }}>توافق ATS · مثال توضيحي</div></div>
-      </div>
-    </div>
-  );
 }

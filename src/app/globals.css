@@ -321,6 +321,31 @@ nav.dsk, ol.dsk { display: flex; align-items: center; }
   .ty-d2 { animation: ty-up 1.2s ease-in-out .18s infinite; }
   .ty-d3 { animation: ty-up 1.2s ease-in-out .36s infinite; }
   .ty-hp { animation: ty-hp 1.6s ease-in-out infinite; transform-origin: center; }
+  .ty-scan { animation: ty-scan 2.8s linear infinite; }
+  .ty-glin { animation: ty-glin .62s steps(1, end) both, ty-glfade .62s ease-out both; }
+  .ty-glout { animation: ty-glout .45s steps(1, end) both; }
+}
+/* مسح ضوئي داخل رأس الهولوغرام */
+@keyframes ty-scan { from { transform: translateY(0); } to { transform: translateY(88px); } }
+/* ظهور واختفاء إلكتروني (glitch): شرائح مقطوعة + إزاحة ألوان */
+@keyframes ty-glin {
+  0% { clip-path: inset(0 0 100% 0); transform: translateX(-6px) skewX(10deg); filter: drop-shadow(-3px 0 #ff2bd6) drop-shadow(3px 0 #00e5ff); }
+  12% { clip-path: inset(38% 0 40% 0); transform: translateX(6px); }
+  24% { clip-path: inset(8% 0 72% 0); transform: translateX(-4px) skewX(-8deg); }
+  36% { clip-path: inset(66% 0 6% 0); transform: translateX(3px); filter: drop-shadow(3px 0 #ff2bd6) drop-shadow(-3px 0 #00e5ff); }
+  48% { clip-path: inset(0 0 45% 0); transform: translateX(-2px); }
+  60% { clip-path: inset(30% 0 0 0); transform: none; filter: drop-shadow(-2px 0 #ff2bd6) drop-shadow(2px 0 #00e5ff); }
+  72%, 100% { clip-path: inset(0); transform: none; filter: none; }
+}
+@keyframes ty-glfade { 0% { opacity: 0; } 10% { opacity: 1; } 55% { opacity: .55; } 64%, 100% { opacity: 1; } }
+@keyframes ty-glout {
+  0% { clip-path: inset(0); transform: none; opacity: 1; }
+  15% { clip-path: inset(0 0 55% 0); transform: translateX(5px); filter: drop-shadow(-3px 0 #ff2bd6) drop-shadow(3px 0 #00e5ff); }
+  30% { clip-path: inset(48% 0 12% 0); transform: translateX(-6px) skewX(12deg); opacity: .8; }
+  45% { clip-path: inset(20% 0 62% 0); transform: translateX(4px); }
+  60% { clip-path: inset(72% 0 4% 0); transform: translateX(-3px); opacity: .5; }
+  80% { clip-path: inset(49% 0 49% 0); transform: scaleX(1.4); opacity: .8; }
+  100% { clip-path: inset(50% 0 50% 0); opacity: 0; }
 }
 @keyframes ty-fl { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5%); } }
 @keyframes ty-bl { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
@@ -386,3 +411,34 @@ nav.dsk, ol.dsk { display: flex; align-items: center; }
 .tyquick { display: flex; flex-wrap: wrap; gap: 6px; }
 .tyquick button { border: 1.5px solid var(--inb); background: transparent; color: var(--fg); border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 .tyquick button:hover { background: var(--seg); }
+
+/* ───────── عرض توضيحي في الصفحة الرئيسية ───────── */
+.hd-cap { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+.hd-cap .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: rgba(201,162,75,.16); color: #C9A24B; font-weight: 600; font-size: 12px; white-space: nowrap; }
+.hd-cap .pill i { width: 7px; height: 7px; border-radius: 50%; background: #e5484d; }
+.hd-steps { display: flex; gap: 6px; }
+.hd-steps span { width: 22px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.18); overflow: hidden; position: relative; }
+.hd-steps span.on::after { content: ""; position: absolute; inset: 0; background: #C9A24B; transform-origin: right; animation: hd-bar var(--d, 3s) linear both; }
+.hd-steps span.done { background: #C9A24B; }
+@keyframes hd-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.hd-caret { display: inline-block; width: 2px; height: 1em; background: currentColor; margin-inline-start: 2px; vertical-align: -2px; animation: hd-blink 1s steps(1) infinite; }
+@keyframes hd-blink { 50% { opacity: 0; } }
+.hd-bar { height: 7px; border-radius: 4px; transition: width .5s cubic-bezier(.3,.8,.3,1), background .3s, box-shadow .3s; }
+.hd-kw { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; border: 1px solid rgba(255,255,255,.25); transition: all .35s; animation: up .35s both; }
+.hd-kw.ok { background: #C9A24B; color: #0A1A33; border-color: #C9A24B; }
+.hd-fade { transition: opacity .5s; }
+.hd-card { inset: 0 40px 40px 0; }
+.hd-chat { max-width: 64%; }
+.hd-score { left: 0; bottom: 0; }
+@media (max-width: 680px) {
+  .hd-card { position: relative !important; inset: auto; padding: 16px !important; min-height: 440px; }
+  .hd-wrap, .hd-root { min-height: 0 !important; }
+  .hd-chat { max-width: 100%; }
+  /* على الجوال: النسبة في المساحة الفاضية جنب التابات */
+  .hd-score { top: 12px; bottom: auto; left: 12px; padding: 6px 10px !important; border-radius: 14px !important; gap: 8px !important; }
+  .hd-score svg { width: 32px; height: 32px; }
+  .hd-tabs { width: 150px !important; font-size: 13px !important; }
+  .hd-score b { font-size: 17px !important; }
+  .hd-score .mut { font-size: 10.5px !important; }
+}
+@media (prefers-reduced-motion: reduce) { .hd-caret, .hd-steps span.on::after { animation: none; } }
